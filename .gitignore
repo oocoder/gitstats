@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+# generated output lives in ~/.local/share/ai-stats, never here
+*.html
+session-index.json

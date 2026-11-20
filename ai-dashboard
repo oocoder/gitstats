@@ -1,0 +1,10 @@
+#!/bin/sh
+# Rebuild and open the AI Contribution dashboard (local file, nothing is uploaded).
+# Usage: ai-dashboard [DIR]   (default: ~/projects)
+set -e
+dir="${1:-$HOME/projects}"
+out="$HOME/.local/share/ai-stats/ai-contribution.html"
+mkdir -p "$(dirname "$out")"
+git ai-stats --build-index
+git ai-stats --scan "$dir" --html "$out"
+open "$out"
