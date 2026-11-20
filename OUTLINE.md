@@ -19,7 +19,8 @@ git ai-stats --build-index                  # refresh the session-log index only
 ```
 
 `git ai-stats` isn't a built-in git command: git runs any `git-<name>` program on
-PATH as `git <name>`. Both commands are symlinked from `~/.local/bin` to this folder.
+PATH as `git <name>`. `ai-stats` is the same script under a shorter name. All three
+(`ai-stats`, `git-ai-stats`, `ai-dashboard`) are symlinked from `~/.local/bin` to this folder.
 
 Output: `~/.local/share/ai-stats/ai-contribution.html` (dashboard) and
 `~/.local/share/ai-stats/session-index.json` (log index).
