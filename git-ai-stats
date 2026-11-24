@@ -15,7 +15,7 @@ Usage:
 Counts non-merge commits on all branches whose author email matches --author
 (default: Alex's addresses). Reads `Co-Authored-By:` lines, including old ones
 written with a literal "\\n", and normalizes historical labels to the current
-convention: `Co-Authored-By: <harness> (<model>) <noreply@pensi.work>`, e.g. Claude (opus 5.5), Codex (gpt-6.2 astra), Ollama/PI (glm-5.3).
+convention: `Co-Authored-By: <harness> (<model>) <vendor address>`, e.g. Claude (opus 5.5) <noreply@anthropic.com>, Codex (gpt-6.2 astra) <noreply@openai.com>, Ollama/PI (glm-5.3) <noreply@pensi.work>.
 """
 import argparse, json, os, re, subprocess, sys
 from collections import Counter
@@ -53,7 +53,7 @@ def classify(name, email):
         return "pi-swarm", "unknown model"
     m = re.fullmatch(r"(?:openai\s+)?codex\s+(.+)|(.+?)\s+codex|openai codex", n, re.I)
     if m:                                                          # "Codex gpt-6.1-sol", "GPT-5.6 Codex"
-        model = norm_model(m.group(1) or m.group(2) or "unknown model")
+        model = norm_model((m.group(1) or m.group(2) or "unknown model").strip().strip("()").strip() or "unknown model")
         return "Codex", ("unknown model" if model.lower() == "openai" else model)
     m = re.fullmatch(r"(.+?)\s*\((.+)\)", n)                       # new format: Tool (model)
     if m and not re.search(r"1M context", m.group(2), re.I):

@@ -32,14 +32,19 @@ Output: `~/.local/share/ai-stats/ai-contribution.html` (dashboard) and
 Every commit ends with exactly one AI co-author line, when an agent helped:
 
 ```
-Co-Authored-By: <harness> (<model>) <noreply@pensi.work>
-e.g. Claude (opus 5.5) · Codex (gpt-6.2 astra) · Ollama/PI (glm-5.3) · Ollama/DSF (glm-5.3)
+Co-Authored-By: <harness> (<model>) <vendor address>
+e.g. Claude (opus 5.5) <noreply@anthropic.com> · Codex (gpt-6.2 astra) <noreply@openai.com>
+     Ollama/PI (glm-5.3) <noreply@pensi.work> · Ollama/DSF (glm-5.3) <noreply@pensi.work>
 ```
 
-- The author is me (GitHub noreply email), so commits count on my profile; the
-  co-author line is plain text and credits no account.
+- The address is the vendor's, so GitHub credits the vendor's account
+  (`noreply@anthropic.com` -> `claude`, `noreply@openai.com` -> `codex`, both
+  checked against GitHub). Harnesses with no vendor account (PI, DSF) use
+  `noreply@pensi.work`, which credits no account. Classification reads only the
+  `<harness> (<model>)` name, so the address never changes the stats.
+- The author is me (GitHub noreply email), so commits count on my profile.
 - The rule lives in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and
-  `~/.pi/agent/AGENTS.md`. pi-swarm sets `AGENT_COAUTHOR` itself
+  `~/.pi/agent/AGENTS.md`. pi-swarm and pi-letsgo set `AGENT_COAUTHOR` themselves
   (Pensi-Work/pi-swarm@9e57de0). DSF support is Pensi-Work/dark-software-fab#443.
 
 ---
