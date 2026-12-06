@@ -4,3 +4,4 @@ __pycache__/
 # generated output lives in ~/.local/share/ai-stats, never here
 *.html
 session-index.json
+.work/
