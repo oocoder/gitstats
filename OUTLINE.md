@@ -33,7 +33,7 @@ gitstats --help      # usage; usage errors go to stderr, exit 2
 gitstats --version
 ```
 
-Installed via `deno install -g` (see README.md) with scoped permissions. v4.0.0 (breaking) removed
+Installed via `deno install -g` (see README.md) with scoped permissions. v0.4.0 (breaking) removed
 the text report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`),
 the `ai` subcommands and the old names (git-ai-stats, ai-stats, ai-dashboard, `git ai-stats`).
 
@@ -109,14 +109,14 @@ flowchart LR
   before finishing; no `// deno-lint-ignore`; dashboard stays inline-only, no CDN.
 - Dashboard is one self-contained HTML file: inline CSS/JS, no CDN, dark-mode aware,
   keyboard-accessible tooltips (popover), zero-JS-required fallbacks.
-- The 2026-12 port from Python was accepted on byte-parity; the 4.0.0 surface reduction (one
+- The 2026-12 port from Python was accepted on byte-parity; the v0.4.0 surface reduction (one
   command, no text/JSON output) is deliberate.
 - Classification of a co-author line depends only on `classify.ts`; the normalization rules above
   (section 2) are the product behavior it encodes.
 
 ## Status
 
-- v4.0.0: one command (`gitstats [DIR]`); MIT licensed; public repo (github.com/oocoder/ai-stats).
+- v0.4.0: one command (`gitstats [DIR]`); MIT licensed; public repo (github.com/oocoder/ai-stats).
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 
 ## Open items

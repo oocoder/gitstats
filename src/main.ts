@@ -6,7 +6,7 @@ import { summarize } from "./summarize.ts";
 import { renderHtml } from "./render.ts";
 import type { CommitRow, Summary, Totals } from "./types.ts";
 
-export const VERSION = "4.0.0";
+export const VERSION = "0.4.0";
 /** Usage errors exit 2; runtime failures exit 1. */
 export const EXIT_USAGE = 2;
 const DEFAULT_DIR = `${Deno.env.get("HOME") ?? ""}/projects`;

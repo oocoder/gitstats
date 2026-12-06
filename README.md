@@ -79,7 +79,7 @@ The dashboard shows:
 
 It is plain HTML with inline CSS and JS, so it works offline and you can open it from disk.
 
-Version 4.0.0 removed the text report, `--json`, `--per-repo`, `--since`, `--author`, `--html`,
+Version 0.4.0 (the public debut; earlier internal revisions existed) removed the text report, `--json`, `--per-repo`, `--since`, `--author`, `--html`,
 `--scan`, the `ai` subcommands and the older command names. If you used any of those, pin 3.0.0.
 
 ## Configuration
