@@ -1,6 +1,32 @@
 import { BULK_FILE_LINES } from "./types.ts";
 import type { Summary, Totals } from "./types.ts";
-import { fixed, group, groupFixed0 } from "./report.ts";
+
+/**
+ * Python-style `format(x, f".{digits}f"`): round-half-even on the exact
+ * binary value (JS toFixed rounds exact ties up). Non-negative inputs only.
+ */
+export function fixed(x: number, digits: number): string {
+  const rounded = x.toFixed(digits);
+  const full = x.toFixed(60);
+  const [intPart, frac] = full.split(".");
+  const tail = frac.slice(digits);
+  if (/^50*$/.test(tail)) {
+    const kept = digits === 0 ? intPart : `${intPart}.${frac.slice(0, digits)}`;
+    const last = Number(kept[kept.length - 1]);
+    return last % 2 === 0 ? kept : rounded;
+  }
+  return rounded;
+}
+
+/** Python `format(n, ",")` for integers. */
+export function group(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/** Python `format(x, ",.0f")`. */
+export function groupFixed0(x: number): string {
+  return group(Number(fixed(x, 0)));
+}
 
 export const FAM_ORDER: readonly string[] = [
   "Anthropic",
