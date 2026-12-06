@@ -20,27 +20,22 @@ sections:
 
 # ai-stats
 
-How much of my code each AI harness and model helped write, across every repo under `~/projects`.
-Local only: it reads git history and agent session logs on this machine and writes a text report or
-a self-contained HTML dashboard. Nothing is uploaded. Shipped as a Deno 2 TypeScript CLI
-(`gitstats`), no Python, one entry point.
+How much of your code each AI harness and model helped write, across every repo under `~/projects`.
+Local only: it reads git history and agent session logs on this machine and writes a self-contained
+HTML dashboard. Nothing is uploaded. Shipped as a Deno 2 TypeScript CLI (`gitstats`), no Python, one
+entry point, one command.
 
 ## 1. Use
 
 ```sh
-gitstats ai                          # text report for the current repo
-gitstats ai --scan ~/projects --per-repo   # per-repo breakdown
-gitstats ai --json --since 2026-01-01      # machine-readable, date-scoped
-gitstats ai --html FILE              # write a self-contained dashboard to FILE
-gitstats ai dashboard [DIR]          # rebuild index, scan (default ~/projects), write + open the dashboard
-gitstats ai index                    # rebuild the session-log index only
-gitstats --help / gitstats ai --help # usage; usage errors exit 2
+gitstats [DIR]       # rebuild the session-log index, scan DIR (default ~/projects), write + open the dashboard
+gitstats --help      # usage; usage errors go to stderr, exit 2
+gitstats --version
 ```
 
-`gitstats` is installed via `deno install -g` (~/.local/bin/gitstats), pointing at this repo's
-src/main.ts with scoped permissions. There is exactly one entry point; the historical names
-(git-ai-stats, ai-stats, ai-dashboard, `git
-ai-stats`) were removed in 3.0.0.
+Installed via `deno install -g` (see README.md) with scoped permissions. v4.0.0 (breaking) removed
+the text report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`),
+the `ai` subcommands and the old names (git-ai-stats, ai-stats, ai-dashboard, `git ai-stats`).
 
 Output: `~/.local/share/ai-stats/ai-contribution.html` (dashboard) and
 `~/.local/share/ai-stats/session-index.json` (log index).
@@ -55,7 +50,7 @@ e.g. Claude (opus 5.5) <noreply@anthropic.com> · Codex (gpt-6.2 astra) <noreply
      Ollama/PI (glm-5.3) <noreply@pensi.work> · Ollama/DSF (glm-5.3) <noreply@pensi.work>
 ```
 
-The address is the vendor's, so GitHub credits the vendor's account. The author is me; the
+The address is the vendor's, so GitHub credits the vendor's account. The commit author is you; the
 author-email regexes live in `~/.config/ai-stats/authors.txt` (override with `AI_STATS_AUTHORS`),
 deliberately outside this repo.
 
@@ -64,8 +59,7 @@ deliberately outside this repo.
 1. **Declared:** parse `Co-Authored-By:` lines (also old ones written with a literal `\n`),
    normalize ~40 historical labels into `<harness> (<model>)`.
 2. **Inferred:** missing or "unknown" labels are looked up in the session-log index (git's
-   `[branch sha] subject` output in Claude Code, Codex and pi logs; refresh with
-   `gitstats ai index`).
+   `[branch sha] subject` output in Claude Code, Codex and pi logs; rebuilt on every run).
 3. **Bot authors** (DSF resolver identities) count as `DSF (unknown model)`.
 4. Otherwise **Unattributed**: no co-author line and no surviving log evidence. Two causes,
    indistinguishable in git: your own hand edits, and agent commits whose logs expired (Claude Code
@@ -90,12 +84,11 @@ was involved, not that it wrote every line.
 ```mermaid
 flowchart LR
   subgraph cli
-    main.ts["src/main.ts<br/>subcommands: ai / ai dashboard / ai index<br/>help as data, exit codes"]
+    main.ts["src/main.ts<br/>single command gitstats [DIR]<br/>help as data, exit codes"]
   end
   subgraph core["pure logic"]
     classify.ts["classify.ts<br/>trailer -> harness/model/family"]
     summarize.ts["summarize.ts<br/>counters, months, pct"]
-    report.ts["report.ts (text)"]
     render.ts["render.ts (HTML + widgets)"]
   end
   subgraph io["I/O"]
@@ -104,35 +97,39 @@ flowchart LR
   end
   main.ts --> git.ts --> classify.ts
   git.ts --> index.ts --> classify.ts
-  git.ts --> summarize.ts --> report.ts
-  summarize.ts --> render.ts
+  git.ts --> summarize.ts --> render.ts
   main.ts --> render.ts
 ```
 
 - `src/` Deno TS modules; `src/main.ts` is the CLI entry, the only impure seam.
-- `tests/` flat `*_test.ts` (`@std/assert`); `deno task gate` = fmt + lint + check + test.
-  `deno task run` mirrors the installed entry's permissions.
+- `tests/` flat `*_test.ts` (`@std/assert`); `deno task check` is the single verification entry;
+  `deno task gate` = check + tests. `deno task run` mirrors the installed entry's permissions.
+- Code standard (README, Contributing): follow deno.json fmt/lint; explicit parameter and return
+  types, no `any`; `deno fmt`, `deno lint` (zero warnings), `deno check src/ tests/` (zero errors)
+  before finishing; no `// deno-lint-ignore`; dashboard stays inline-only, no CDN.
 - Dashboard is one self-contained HTML file: inline CSS/JS, no CDN, dark-mode aware,
   keyboard-accessible tooltips (popover), zero-JS-required fallbacks.
-- The 2026-12 port from Python was accepted on byte-parity; the 3.0.0 surface change (gitstats
-  subcommands, Unattributed rename) is deliberate.
+- The 2026-12 port from Python was accepted on byte-parity; the 4.0.0 surface reduction (one
+  command, no text/JSON output) is deliberate.
 - Classification of a co-author line depends only on `classify.ts`; the normalization rules above
   (section 2) are the product behavior it encodes.
 
 ## Status
 
-- v3.0.0: single `gitstats` entry point; old names (git-ai-stats, ai-stats, ai-dashboard) removed.
-  100% Deno TS, gate green, live dashboard verified.
-- Dashboard carries the harness-per-month card, share toggle and heatmap.
+- v4.0.0: one command (`gitstats [DIR]`); MIT licensed; public repo (github.com/oocoder/ai-stats).
+- 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 
 ## Open items
 
-- Index validation: `session-index.json` has no schema version; a stale or corrupt index silently
-  changes inferred attributions (rebuild to fix).
-- Possible follow-ups: `deno compile` binary instead of the deno-install entry; `--no-color`
-  handling if the CLI ever emits ANSI.
+- Host-change-log style automation commits count as Unattributed; the fix is for such automations to
+  add their own co-author trailer.
+- Index schema versioning: `session-index.json` has no schema version; a stale or corrupt index
+  silently changes inferred attributions (rebuild to fix).
+- Possible follow-up: a `deno compile` binary instead of the deno-install entry.
 
 ## Pointers
 
+- `README.md`: public install, usage, configuration, privacy, contributing.
+- `LICENSE`: MIT.
 - `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`: the co-author convention
   this tool measures.
