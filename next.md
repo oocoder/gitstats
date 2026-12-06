@@ -42,6 +42,15 @@ captured in /tmp (self repo + acapi repo, JSON + text).
    Done when: both research reports are in and the CLI/exit-code/task
    conventions above are confirmed or amended.
 
+   Outcome (both reports in): confirmed. parseArgs from `@std/cli/parse-args`
+   (skill + gask) over acapi's manual parser — flat flag surface, no
+   subcommands. Adopted from acapi: pure functions with injected io where
+   practical; usage errors -> stderr, exit 2, `CLI_USAGE`-style code-first
+   messages; help as data; fmt lineWidth 100 / 2-space indent; explicit
+   lint rules (`explicit-function-return-type`,
+   `explicit-module-boundary-types`); flat `tests/*_test.ts` with
+   `@std/assert`; tasks never use `-A`.
+
 2. **port modules** — three writers, disjoint file sets, one worktree each
    (`.work/refa-*`, branch `refa/port-<set>`), each commits only its files:
    - A: `src/types.ts`, `src/classify.ts`, `src/index.ts`, `tests/classify_test.ts`
@@ -72,4 +81,10 @@ captured in /tmp (self repo + acapi repo, JSON + text).
   /tmp/ai-stats-baseline-acapi.json.
 - Text report equals /tmp/ai-stats-baseline-self.txt (modulo formatting
   already captured).
+- JSON parity notes (muse review, verified locally in verify phase):
+  Python `json.dumps(indent=2)` sets `ensure_ascii=True` — escape
+  non-ASCII as `\uXXXX` in the JSON output to match; `print()` adds a
+  trailing newline. Also re-check any `\d`/`\w` regexes: Python's are
+  Unicode by default, JS's are ASCII-only (the ported regexes use
+  explicit `[0-9a-f]` classes, so this should be moot — diff decides).
 - No Python files, no `__pycache__`, OUTLINE.md reflects the new layout.
