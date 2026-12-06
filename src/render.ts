@@ -8,7 +8,7 @@ export const FAM_ORDER: readonly string[] = [
   "Open-weight",
   "Google",
   "Unknown",
-  "No AI",
+  "Unattributed",
 ];
 
 const MONTHS = [
@@ -64,6 +64,87 @@ function stack(d: Record<string, number>, denom: number): string {
   return `<div class="stack">${segs}</div>`;
 }
 
+const UNATTR = "Unattributed";
+/** Harness -> CSS token (data-h value and --h-* var). Unlisted names get "x". */
+const HKEY: Record<string, string> = {
+  Claude: "claude",
+  Codex: "codex",
+  "Ollama/PI": "ollamapi",
+  PI: "pi",
+  Cursor: "cursor",
+  DSF: "dsf",
+  "pensi-agent": "pensi",
+  "unknown tool": "unknown",
+  [UNATTR]: "unattr",
+};
+const hKey = (h: string): string => HKEY[h] ?? "x" + h.toLowerCase().replace(/[^a-z0-9]/g, "");
+const BUCKETS = [0, 1, 5, 20, 100];
+const bucket = (n: number): number => BUCKETS.findLastIndex((b) => n >= b);
+
+/** Harness-per-month stacked chart + heatmap. Tooltips: ONE shared
+ * `<div popover="manual">` driven by delegated pointerover/focusin JS.
+ * Chosen over popover="hint": hint mode is not yet in every stable engine
+ * (could not confirm via MDN), while "manual" (Chrome 114+, Firefox 125+,
+ * Safari 17+) has the same show/hide API and never light-dismisses. */
+function harnessCards(
+  total: Totals,
+  keys: string[],
+): string {
+  const md = total.month_detail;
+  const cnt = (m: string, h: string): number => md[m]?.harness?.[h] ?? 0;
+  const seen = new Set<string>();
+  for (const k of keys) for (const h of Object.keys(md[k]?.harness ?? {})) seen.add(h);
+  const prim = Object.keys(total.by_harness);
+  const order = [
+    ...prim.filter((h) => seen.has(h)),
+    ...[...seen].filter((h) => h !== UNATTR && !prim.includes(h)).sort(),
+    ...(seen.has(UNATTR) ? [UNATTR] : []),
+  ];
+  const tots = Object.fromEntries(order.map((h) => [h, keys.reduce((a, k) => a + cnt(k, h), 0)]));
+  const mt = keys.map((k) => order.reduce((a, h) => a + cnt(k, h), 0));
+  const peak = Math.max(1, ...mt);
+  const cell = (h: string, t: string): string =>
+    `data-h="${hKey(h)}" data-t="${esc(t)}" tabindex="0"`;
+  const cols = keys.map((k, i) => {
+    const segs = [...order].reverse().filter((h) => cnt(k, h)).map((h) => {
+      const v = cnt(k, h);
+      return `<span class="hseg" ${
+        cell(h, `${k} · ${h}: ${v} commits (${pc(v, mt[i])})`)
+      } style="--c:${fixed(100 * v / peak, 2)}%;--s:${fixed(100 * v / mt[i], 2)}%"></span>`;
+    }).join("");
+    return `<div class="hcol"><div class="hbar" data-t="${esc(`${k}: ${mt[i]} commits`)}">${
+      segs || `<span class="hz" tabindex="0" data-t="${k}: 0 commits"></span>`
+    }</div><div class="clab">${k.slice(2).replaceAll("-", "/")}</div></div>`;
+  }).join("");
+  const legend = order.map((h) =>
+    `<span class="lg" data-h="${hKey(h)}" tabindex="0"><span class="sw hs"></span>${esc(h)} <em>${
+      group(tots[h] ?? 0)
+    }</em></span>`
+  ).join("");
+  const rows = order.map((h) =>
+    `<div class="hrow"><span class="hname lg" data-h="${hKey(h)}">${esc(h)}</span>${
+      keys.map((k) => {
+        const v = cnt(k, h);
+        return `<span class="hc b${bucket(v)}" ${
+          cell(h, `${k} · ${h}: ${v} ${v === 1 ? "commit" : "commits"}`)
+        }></span>`;
+      }).join("")
+    }</div>`
+  ).join("");
+  return `<div class="card full hchart"><div class="hh"><h2>Harness usage per month</h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>counts / share</label></div>
+<figure role="img" aria-label="Harness usage per month, stacked columns" class="hfig"><div class="chart hch">${cols}</div></figure>
+<div class="legend">${legend}</div>
+<div class="hmap"><div class="hhead">Commits per harness per month</div>${rows}
+<div class="hless">Less <span class="hc b0"></span><span class="hc b1"></span><span class="hc b2"></span><span class="hc b3"></span><span class="hc b4"></span> More</div></div>
+<div id="htip" popover="manual" role="tooltip"></div></div>
+<script>(()=>{const t=document.getElementById("htip");if(!t)return;const s=e=>e.target.closest&&e.target.closest("[data-t]");
+const on=e=>{const c=s(e);if(!c||!c.dataset.t){return}t.textContent=c.dataset.t;t.showPopover();const r=c.getBoundingClientRect(),w=t.offsetWidth;
+t.style.left=Math.max(4,Math.min(r.left+r.width/2-w/2,innerWidth-w-4))+"px";t.style.top=Math.max(4,r.top-t.offsetHeight-6)+"px"};
+const off=()=>{if(t.matches(":popover-open"))t.hidePopover()};
+document.addEventListener("pointerover",e=>s(e)?on(e):off());document.addEventListener("focusin",e=>s(e)?on(e):off());
+document.addEventListener("focusout",off)})()</script>`;
+}
+
 /** Renders the HTML dashboard. Port of Python `render`. */
 export function renderHtml(
   total: Totals,
@@ -94,7 +175,7 @@ export function renderHtml(
         fixed(100 * (c[f] ?? 0) / peak, 2)
       }%" title="${m} ${f}: ${c[f] ?? 0}"></span>`
     ).join("");
-    const ai = tot - (c["No AI"] ?? 0);
+    const ai = tot - (c["Unattributed"] ?? 0);
     return `<div class="col"><div class="cbar" title="${m}: ${tot} commits, ${
       pc(ai, tot)
     } AI">${segs}</div>` +
@@ -103,14 +184,14 @@ export function renderHtml(
       }</div></div>`;
   });
   const famCommits: Record<string, number> = { ...total.by_family };
-  famCommits["No AI"] = total.commits - total.ai_commits;
+  famCommits["Unattributed"] = total.commits - total.ai_commits;
   const legend = FAM_ORDER.map((f) =>
     `<span class="lg"><span class="sw f-${famClass(f)}"></span>${f}</span>`
   ).join("");
   const repoRows = Object.entries(per).sort((a, b) => b[1].commits - a[1].commits)
     .map(([name, r]) => {
       const fc: Record<string, number> = { ...r.by_family };
-      fc["No AI"] = r.commits - r.ai_commits;
+      fc["Unattributed"] = r.commits - r.ai_commits;
       const top = Object.keys(r.by_harness)[0] ?? "—";
       return `<tr><td>${esc(name)}</td><td class="n">${group(r.commits)}</td><td class="n">${
         fixed(r.ai_pct, 0)
@@ -158,7 +239,7 @@ main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;mar
 .clab{font-size:11px;color:var(--mute);margin-top:4px}.cpct{font-size:10.5px;color:var(--mute)}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;color:var(--mute)}.lg{display:inline-flex;align-items:center;gap:6px}
 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
-.f-Anthropic{background:var(--anthropic)}.f-OpenAI{background:var(--openai)}.f-Openweight{background:var(--openweight)}.f-Google{background:var(--google)}.f-Unknown{background:repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px),var(--track)}.f-NoAI{background:var(--human)}
+.f-Anthropic{background:var(--anthropic)}.f-OpenAI{background:var(--openai)}.f-Openweight{background:var(--openweight)}.f-Google{background:var(--google)}.f-Unknown{background:repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px),var(--track)}.f-Unattributed{background:var(--human)}
 .stack{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--track)}.seg{display:block;height:100%}
 .srow{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;margin:8px 0;font-size:12.5px;color:var(--mute)}
 .brow{display:grid;grid-template-columns:minmax(0,190px) 1fr 104px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
@@ -168,6 +249,33 @@ main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;mar
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
 .tw{overflow-x:auto}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}
+:root{--h-claude:var(--anthropic);--h-codex:var(--openai);--h-ollamapi:var(--openweight);--h-pi:#4682b4;--h-cursor:#8b5cf6;--h-dsf:#14b8a6;--h-pensi:#f59e0b;--h-unattr:var(--human);--h-x:#c0709a}
+.hs{background:var(--hc,var(--h-x))}
+[data-h=claude]{--hc:var(--h-claude)}[data-h=codex]{--hc:var(--h-codex)}[data-h=ollamapi]{--hc:var(--h-ollamapi)}[data-h=pi]{--hc:var(--h-pi)}[data-h=cursor]{--hc:var(--h-cursor)}[data-h=dsf]{--hc:var(--h-dsf)}[data-h=pensi]{--hc:var(--h-pensi)}[data-h=unattr]{--hc:var(--h-unattr)}[data-h=x]{--hc:var(--h-x)}
+[data-h=unknown]{--hc:var(--unknown)}
+.hseg{display:block;width:100%;height:var(--c);background:var(--hc,var(--h-x));outline-offset:-2px}.hseg:last-child{border-radius:4px 4px 0 0}
+.hseg[data-h=unknown],.lg[data-h=unknown] .hs{background:repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px),var(--track)}
+.hcol{flex:1 0 30px;display:flex;flex-direction:column;align-items:center;height:100%}.hbar{flex:1;width:70%;display:flex;flex-direction:column-reverse;justify-content:flex-start}
+.hz{display:block;height:2px;width:100%;background:var(--line)}
+.hfig{margin:0}.hch{height:200px}
+.tgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);cursor:pointer}.hh{display:flex;justify-content:space-between;align-items:baseline}
+.tgl input{position:absolute;opacity:0}.tk{width:28px;height:16px;border-radius:8px;background:var(--track);border:1px solid var(--line);position:relative}
+.tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--openweight)}
+.hchart:has(#hshare:checked) .hseg{height:var(--s)}.hchart:has(#hshare:checked) .hbar{height:100%}
+@media (prefers-reduced-motion:no-preference){.hseg{transition:height .2s ease}.tk::after{transition:left .2s ease}}
+.hchart:has([data-h]:hover) [data-h]{opacity:.25}.hchart:has([data-h]:focus-visible) [data-h]{opacity:.25}
+.hchart:has([data-h=claude]:is(:hover,:focus-visible)) [data-h=claude],.hchart:has([data-h=codex]:is(:hover,:focus-visible)) [data-h=codex],.hchart:has([data-h=ollamapi]:is(:hover,:focus-visible)) [data-h=ollamapi],.hchart:has([data-h=pi]:is(:hover,:focus-visible)) [data-h=pi],.hchart:has([data-h=cursor]:is(:hover,:focus-visible)) [data-h=cursor],.hchart:has([data-h=dsf]:is(:hover,:focus-visible)) [data-h=dsf],.hchart:has([data-h=pensi]:is(:hover,:focus-visible)) [data-h=pensi],.hchart:has([data-h=unknown]:is(:hover,:focus-visible)) [data-h=unknown],.hchart:has([data-h=unattr]:is(:hover,:focus-visible)) [data-h=unattr],.hchart:has([data-h=x]:is(:hover,:focus-visible)) [data-h=x]{opacity:1}
+.hseg:hover,.hseg:focus-visible{background:color-mix(in oklch,var(--hc) 80%,var(--ink))}
+.lg em{font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
+.hmap{margin-top:16px;overflow-x:auto}.hhead{font-size:12px;color:var(--mute);margin-bottom:6px}
+.hrow{display:grid;grid-template-columns:96px repeat(18,minmax(14px,1fr));gap:3px;margin:3px 0;align-items:center;font-size:12px;color:var(--mute);min-width:480px}
+.hname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc{display:block;aspect-ratio:1;border-radius:3px;min-height:14px;background:var(--track)}
+.hc.b1{background:color-mix(in oklch,var(--hc,var(--mute)) 25%,var(--card))}.hc.b2{background:color-mix(in oklch,var(--hc,var(--mute)) 50%,var(--card))}.hc.b3{background:color-mix(in oklch,var(--hc,var(--mute)) 75%,var(--card))}.hc.b4{background:var(--hc,var(--mute))}
+.hless{display:flex;gap:3px;align-items:center;justify-content:flex-end;font-size:11px;color:var(--mute);margin-top:6px}.hless .hc{width:14px;min-height:0;aspect-ratio:1}
+.hless .hc{--hc:var(--mute)}
+#htip{position:fixed;inset:auto;margin:0;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:4px 8px;border-radius:6px;font-size:12px;pointer-events:none;white-space:nowrap}
 </style></head><body><main>
 <h1>AI Contribution</h1>
 <div class="sub">Commits authored by you, classified by their <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line · ${
@@ -192,11 +300,12 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 <div class="card full"><h2>Commits per month by model family</h2><div class="chart">${
     cols.join("")
   }</div><div class="legend">${legend}</div></div>
-<div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th class="n">Lines per AI commit</th><th class="n">Lines per non-AI commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
+${harnessCards(total, keys)}
+<div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div>
 <div class="note" style="margin-top:12px"><b>How to read it.</b> AI by commits = how often you delegate. AI by lines = how much of the changed code flows through agents.
-Non-AI commits are those with no co-author line and no session-log match: mostly your own edits (notes, docs, config, quick fixes). Your prompts to agents never appear in git.
-When AI lines run well above AI commits and non-AI commits shrink, agents are building and you're steering. Compare month to month; the lifetime totals above can't show a trend.</div></div>
+Unattributed commits have no co-author line and no surviving session-log match: either your own hand edits, or agent commits whose logs expired (Claude Code keeps ~30 days) or whose harness never wrote the line. Your prompts to agents never appear in git.
+When AI lines run well above AI commits and unattributed commits shrink, agents are building and you're steering. Compare month to month; the lifetime totals above can't show a trend.</div></div>
 <div class="card full"><h2>Family share: commits vs lines changed</h2>
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${

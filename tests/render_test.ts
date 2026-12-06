@@ -13,15 +13,15 @@ const mk = (commits: number, ai: number): Summary => ({
   by_family: { Anthropic: ai },
   by_harness: { Claude: ai },
   by_harness_model: { "Claude (opus 5.5)": ai },
-  lines_by_family: { Anthropic: 500, "No AI": 500 },
-  by_month: { "2026-12": { Anthropic: ai, "No AI": commits - ai } },
+  lines_by_family: { Anthropic: 500, "Unattributed": 500 },
+  by_month: { "2026-12": { Anthropic: ai, "Unattributed": commits - ai } },
   month_detail: {
     "2026-12": {
       commits,
       ai,
       lines: 1000,
       ai_lines: 500,
-      harness: { Claude: ai, "No AI": commits - ai },
+      harness: { Claude: ai, "Unattributed": commits - ai },
     },
   },
 });
@@ -41,7 +41,7 @@ Deno.test("title, KPIs and scope escaping", () => {
 });
 
 Deno.test("legend classes", () => {
-  assertStringIncludes(html, 'class="sw f-NoAI"');
+  assertStringIncludes(html, 'class="sw f-Unattributed"');
   assertStringIncludes(html, 'class="sw f-Openweight"');
 });
 
@@ -58,6 +58,39 @@ Deno.test("month chart column", () => {
 Deno.test("repo table escapes names and sorts by commits", () => {
   assertStringIncludes(html, "<td>a&amp;b&lt;c</td>");
   assert(html.indexOf("a&amp;b") < html.indexOf("<td>plain</td>"));
+});
+
+Deno.test("harness card: title, legend counts, columns, data-h", () => {
+  assertStringIncludes(html, "<h2>Harness usage per month</h2>");
+  assertStringIncludes(html, 'aria-label="Harness usage per month, stacked columns"');
+  assertStringIncludes(html, '<span class="lg" data-h="claude" tabindex="0">');
+  assertStringIncludes(html, "Claude <em>5</em>");
+  assertStringIncludes(html, "Unattributed <em>5</em>");
+  assertStringIncludes(html, 'data-h="unattr"');
+  assertStringIncludes(html, "2026-12 · Claude: 5 commits (50%)");
+  assertEq(html.split('<div class="hcol">').length - 1, 18);
+  assertStringIncludes(html, "2026-11: 0 commits");
+  assert(html.indexOf("Harness usage per month") < html.indexOf("<h2>Month by month"));
+  assert(html.indexOf("Claude <em>") < html.indexOf("Unattributed <em>"));
+});
+
+Deno.test("heatmap rows, toggle, shared popover", () => {
+  assertStringIncludes(
+    html,
+    '<div class="hrow"><span class="hname lg" data-h="claude">Claude</span>',
+  );
+  assertStringIncludes(html, 'class="hc b2"');
+  assertStringIncludes(html, 'class="hc b0"');
+  assertStringIncludes(html, '<input type="checkbox" id="hshare">');
+  assertStringIncludes(html, "counts / share");
+  assertStringIncludes(html, '<div id="htip" popover="manual"');
+  assertStringIncludes(html, "prefers-reduced-motion:no-preference");
+});
+
+Deno.test("unattributed wording in notes and headers", () => {
+  assertStringIncludes(html, "Unattributed commits have no co-author line");
+  assertStringIncludes(html, "Lines per unattributed commit");
+  assert(!/non-AI|No AI/i.test(html));
 });
 
 function assertEq(a: number, b: number): void {
