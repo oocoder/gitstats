@@ -47,15 +47,16 @@ Requires [Deno 2](https://deno.com).
 
 ```sh
 deno install -g --name gitstats \
-  --allow-read --allow-write --allow-run=git,rg,open --allow-env=HOME,AI_STATS_AUTHORS \
+  --allow-read --allow-write --allow-run=git,rg,open \
+  --allow-env=HOME,AI_STATS_AUTHORS,TMPDIR,TMP,TEMP \
   https://raw.githubusercontent.com/oocoder/gitstats/main/src/main.ts
 ```
 
 Permission flags go before the URL. `gitstats` lands in `~/.deno/bin` by default (or
 `$DENO_INSTALL_ROOT/bin`), so make sure that directory is on your `PATH`. The scoped permissions
-mean the tool can read files, write files, run only `git`, `rg` and `open`, and read only the `HOME`
-and `AI_STATS_AUTHORS` environment variables. It has no network permission. `rg` (ripgrep) must be
-installed for session-log inference.
+mean the tool can read files, write files, run only `git`, `rg` and `open`, and read only the
+`HOME`, `AI_STATS_AUTHORS` and temp-dir environment variables. It has no network permission. `rg`
+(ripgrep) must be installed for session-log inference.
 
 ## Usage
 
