@@ -103,8 +103,8 @@ flowchart LR
 
 - `src/` Deno TS modules; `src/main.ts` is the CLI entry, the only impure seam.
 - `tests/` flat `*_test.ts` (`@std/assert`); `deno task check` is the single verification entry;
-  `deno task gate` = check + tests. `deno task run` mirrors the installed entry's permissions.
-  GitHub Actions (`.github/workflows/ci.yml`) runs `gate` on push and PR.
+  `deno task gate` = check + tests. `deno task run` mirrors the installed entry's permissions. No
+  CI: verification is the local gate (deliberate; the repo ships no workflow files).
 - Code standard (README, Contributing): follow deno.json fmt/lint; explicit parameter and return
   types, no `any`; `deno fmt`, `deno lint` (zero warnings), `deno check src/ tests/` (zero errors)
   before finishing; no `// deno-lint-ignore`; dashboard stays inline-only, no CDN.
