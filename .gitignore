@@ -1,5 +1,8 @@
 .DS_Store
 .work/
-# generated output lives in ~/.local/share/ai-stats, never here
+# generated output lives in $TMPDIR/gitstats, never here
 *.html
 session-index.json
+# agent session cwd placeholders, if one lands here again
+ai-stats/
+.cwd-restore
