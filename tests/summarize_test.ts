@@ -43,11 +43,11 @@ const WANT: Summary = {
     "PI (unknown model)": 1,
     "Claude (fable 6.1)": 1,
   },
-  lines_by_family: { OpenAI: 100, Anthropic: 87, "No AI": 30, Unknown: 0 },
+  lines_by_family: { OpenAI: 100, Anthropic: 87, "Unattributed": 30, Unknown: 0 },
   by_month: {
     "2025-12": { Anthropic: 1 },
-    "2026-01": { "No AI": 1, Unknown: 1, Anthropic: 1 },
-    "2026-02": { OpenAI: 1, Anthropic: 1, "No AI": 1 },
+    "2026-01": { "Unattributed": 1, Unknown: 1, Anthropic: 1 },
+    "2026-02": { OpenAI: 1, Anthropic: 1, "Unattributed": 1 },
   },
   month_detail: {
     "2025-12": {
@@ -62,14 +62,14 @@ const WANT: Summary = {
       ai: 2,
       lines: 40,
       ai_lines: 30,
-      harness: { "No AI": 1, "Ollama/PI": 1, Claude: 1 },
+      harness: { "Unattributed": 1, "Ollama/PI": 1, Claude: 1 },
     },
     "2026-02": {
       commits: 3,
       ai: 2,
       lines: 170,
       ai_lines: 150,
-      harness: { Codex: 1, Claude: 1, "No AI": 1 },
+      harness: { Codex: 1, Claude: 1, "Unattributed": 1 },
     },
   },
 };
@@ -129,9 +129,9 @@ Deno.test("summarize: only human commits", () => {
   const s = summarize([row("x", [], "2026-03", 5), row("y", [], "2026-03", 0)]);
   assertEquals(s.ai_pct, 0);
   assertEquals(s.ai_lines_pct, 0);
-  assertEquals(s.lines_by_family, { "No AI": 5 });
-  assertEquals(s.by_month, { "2026-03": { "No AI": 2 } });
-  assertEquals(s.month_detail["2026-03"].harness, { "No AI": 2 });
+  assertEquals(s.lines_by_family, { "Unattributed": 5 });
+  assertEquals(s.by_month, { "2026-03": { "Unattributed": 2 } });
+  assertEquals(s.month_detail["2026-03"].harness, { "Unattributed": 2 });
 });
 
 Deno.test("pythonRound: round-half-to-even on the exact binary value", () => {

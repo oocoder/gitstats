@@ -88,9 +88,9 @@ export function summarize(rows: readonly CommitRow[]): Summary {
     dm.commits += 1;
     dm.lines += n;
     if (ai.length === 0) {
-      mo.add("No AI");
-      linesFam.add("No AI", n);
-      dm.harness.add("No AI");
+      mo.add("Unattributed");
+      linesFam.add("Unattributed", n);
+      dm.harness.add("Unattributed");
       continue;
     }
     const [t, m] = ai[0]; // first AI co-author = primary
@@ -105,7 +105,7 @@ export function summarize(rows: readonly CommitRow[]): Summary {
     dm.harness.add(t === "PI" ? "Ollama/PI" : t);
   }
   const linesTotal = linesFam.total();
-  const linesAi = linesTotal - linesFam.get("No AI");
+  const linesAi = linesTotal - linesFam.get("Unattributed");
   return {
     commits: total,
     ai_commits: aiCommits,
