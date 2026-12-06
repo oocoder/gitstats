@@ -128,6 +128,10 @@ flowchart LR
 - Index schema versioning: `session-index.json` has no schema version; a stale or corrupt index
   silently changes inferred attributions (rebuild to fix).
 - Possible follow-up: a `deno compile` binary instead of the deno-install entry.
+- Date formats differ across views (tooltips `2026-05`, table `May 2026`, axis `26/05`); unifying
+  them is a code change beyond copy.
+- Design-review batch 2 (palette/CVD, light-theme heatmap low tiers) and batch 3 (a11y: tab stops,
+  aria names, tooltip scroll/Escape) remain open from the review round.
 
 ## Pointers
 
