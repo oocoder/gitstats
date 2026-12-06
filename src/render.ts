@@ -307,7 +307,7 @@ main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;mar
 .bval{text-align:right;font-variant-numeric:tabular-nums}.bval em{color:var(--mute);font-style:normal;margin-left:4px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
-.tw{overflow-x:auto}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}
+.tw{overflow-x:auto}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:0 0 8px}.note p:last-child{margin:0}
 :root{--h-claude:var(--anthropic);--h-codex:var(--openai);--h-ollamapi:var(--openweight);--h-pi:#4682b4;--h-cursor:#8b5cf6;--h-dsf:#14b8a6;--h-pensi:#f59e0b;--h-unattr:var(--human);--h-x:#c0709a}
 .hs{background:var(--hc,var(--h-x))}
 [data-h=claude]{--hc:var(--h-claude)}[data-h=codex]{--hc:var(--h-codex)}[data-h=ollamapi]{--hc:var(--h-ollamapi)}[data-h=pi]{--hc:var(--h-pi)}[data-h=cursor]{--hc:var(--h-cursor)}[data-h=dsf]{--hc:var(--h-dsf)}[data-h=pensi]{--hc:var(--h-pensi)}[data-h=unattr]{--hc:var(--h-unattr)}[data-h=x]{--hc:var(--h-x)}
@@ -362,9 +362,9 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 ${harnessCards(total, keys)}
 <div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div>
-<div class="note" style="margin-top:12px"><b>How to read it.</b> AI by commits = how often you delegate. AI by lines = how much of the changed code flows through agents.
-Unattributed commits have no co-author line and no surviving session-log match: either your own hand edits, or agent commits whose logs expired (Claude Code keeps ~30 days) or whose harness never wrote the line. Your prompts to agents never appear in git.
-When AI lines run well above AI commits and unattributed commits shrink, agents are building and you're steering. Compare month to month; the lifetime totals above can't show a trend.</div></div>
+<div class="note" style="margin-top:12px"><p><b>How to read it.</b></p><p>AI by commits is how often you delegate. AI by lines is how much of the changed code flows through agents.
+</p><p>An unattributed commit has no co-author line and no surviving log match. It is one of three things: your own hand edit, an agent whose log expired, or a harness that never wrote the line. Claude Code keeps logs about 30 days. Your prompts to agents never appear in git.
+</p><p>When AI lines run above AI commits and unattributed shrinks, agents are building and you're steering. Compare month to month. The lifetime totals above can't show a trend.</p></div></div>
 <div class="card full"><h2>Family share: commits vs lines changed</h2>
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${

@@ -138,8 +138,9 @@ Deno.test("heatmap rows, toggle, shared popover", () => {
 });
 
 Deno.test("unattributed wording in notes and headers", () => {
-  assertStringIncludes(html, "Unattributed commits have no co-author line");
-  assertStringIncludes(html, "Lines per unattributed commit");
+  assertStringIncludes(html, "no co-author line and no surviving log match");
+  assertStringIncludes(html, "It is one of three things");
+  assertStringIncludes(html, "agents are building and you're steering");
   assert(!/non-AI|No AI/i.test(html));
 });
 
