@@ -35,10 +35,8 @@ function esc(s: string): string {
 
 const famClass = (f: string): string => f.replace(/[^A-Za-z]/g, "");
 const pad2 = (n: number): string => String(n).padStart(2, "0");
-const pc = (n: number, d: number): string =>
-  d ? `${fixed(100 * n / d, 0)}%` : "0%";
-const sum = (o: Record<string, number>): number =>
-  Object.values(o).reduce((a, b) => a + b, 0);
+const pc = (n: number, d: number): string => d ? `${fixed(100 * n / d, 0)}%` : "0%";
+const sum = (o: Record<string, number>): number => Object.values(o).reduce((a, b) => a + b, 0);
 
 function bars(
   d: Record<string, number>,
@@ -48,12 +46,8 @@ function bars(
 ): string {
   return Object.entries(d).slice(0, limit).map(([k, v]) => {
     const w = denom ? 100 * v / denom : 0;
-    return `<div class="brow"><span class="blabel" title="${esc(k)}">${
-      esc(k)
-    }</span>` +
-      `<span class="btrack"><span class="${cls}" style="width:${
-        fixed(w, 1)
-      }%"></span></span>` +
+    return `<div class="brow"><span class="blabel" title="${esc(k)}">${esc(k)}</span>` +
+      `<span class="btrack"><span class="${cls}" style="width:${fixed(w, 1)}%"></span></span>` +
       `<span class="bval">${group(v)} <em>${pc(v, denom)}</em></span></div>`;
   }).join("\n");
 }
@@ -81,9 +75,7 @@ export function renderHtml(
   const now = new Date();
   const end = bmKeys.length
     ? bmKeys.reduce((a, b) => (b > a ? b : a))
-    : `${String(now.getFullYear()).padStart(4, "0")}-${
-      pad2(now.getMonth() + 1)
-    }`;
+    : `${String(now.getFullYear()).padStart(4, "0")}-${pad2(now.getMonth() + 1)}`;
   let [y, mo] = end.split("-").map(Number);
   const keys: string[] = [];
   for (let i = 0; i < 18; i++) {
@@ -106,28 +98,26 @@ export function renderHtml(
     return `<div class="col"><div class="cbar" title="${m}: ${tot} commits, ${
       pc(ai, tot)
     } AI">${segs}</div>` +
-      `<div class="clab">${
-        m.slice(2).replaceAll("-", "/")
-      }</div><div class="cpct">${pc(ai, tot)}</div></div>`;
+      `<div class="clab">${m.slice(2).replaceAll("-", "/")}</div><div class="cpct">${
+        pc(ai, tot)
+      }</div></div>`;
   });
   const famCommits: Record<string, number> = { ...total.by_family };
   famCommits["No AI"] = total.commits - total.ai_commits;
   const legend = FAM_ORDER.map((f) =>
     `<span class="lg"><span class="sw f-${famClass(f)}"></span>${f}</span>`
   ).join("");
-  const repoRows = Object.entries(per).sort((a, b) =>
-    b[1].commits - a[1].commits
-  )
+  const repoRows = Object.entries(per).sort((a, b) => b[1].commits - a[1].commits)
     .map(([name, r]) => {
       const fc: Record<string, number> = { ...r.by_family };
       fc["No AI"] = r.commits - r.ai_commits;
       const top = Object.keys(r.by_harness)[0] ?? "—";
-      return `<tr><td>${esc(name)}</td><td class="n">${
-        group(r.commits)
-      }</td><td class="n">${fixed(r.ai_pct, 0)}%</td>` +
-        `<td class="n">${fixed(r.ai_lines_pct, 0)}%</td><td>${
-          esc(top)
-        }</td><td class="sc">${stack(fc, r.commits)}</td></tr>`;
+      return `<tr><td>${esc(name)}</td><td class="n">${group(r.commits)}</td><td class="n">${
+        fixed(r.ai_pct, 0)
+      }%</td>` +
+        `<td class="n">${fixed(r.ai_lines_pct, 0)}%</td><td>${esc(top)}</td><td class="sc">${
+          stack(fc, r.commits)
+        }</td></tr>`;
     });
   const topH: [string, number] = Object.entries(total.by_harness)[0] ??
     ["—", 0];
@@ -138,20 +128,16 @@ export function renderHtml(
         .map(([h, v]) => `${esc(h)} ${fixed(100 * v / c, 0)}%`).join(", ");
       const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
       return `<tr><td>${label}</td><td class="n">${group(c)}</td>` +
-        `<td class="n">${pc(ai, c)}</td><td class="n">${
-          pc(d.ai_lines, d.lines)
-        }</td>` +
-        `<td class="n">${
-          ai ? groupFixed0(d.ai_lines / ai) : "—"
-        }</td><td class="n">${
+        `<td class="n">${pc(ai, c)}</td><td class="n">${pc(d.ai_lines, d.lines)}</td>` +
+        `<td class="n">${ai ? groupFixed0(d.ai_lines / ai) : "—"}</td><td class="n">${
           mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "—"
         }</td>` +
         `<td>${mix}</td></tr>`;
     },
   );
-  const gen = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${
-    pad2(now.getDate())
-  } ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  const gen = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${
+    pad2(now.getHours())
+  }:${pad2(now.getMinutes())}`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Contribution</title><style>
 :root{--bg:#f7f6f3;--card:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e6e4de;--track:#efede8;
@@ -193,17 +179,13 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
   }</div><div class="kl">commits across ${total.repos} repos</div></div>
 <div class="card"><div class="k">${
     fixed(total.ai_pct, 0)
-  }%</div><div class="kl">AI-assisted, by commits (${
-    group(total.ai_commits)
-  }; ${group(total.inferred)} inferred from session logs)</div></div>
+  }%</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)}; ${
+    group(total.inferred)
+  } inferred from session logs)</div></div>
 <div class="card"><div class="k">${
     fixed(total.ai_lines_pct, 0)
-  }%</div><div class="kl">AI-assisted, by lines changed (${
-    group(total.lines)
-  })</div></div>
-<div class="card"><div class="k">${
-    esc(topH[0])
-  }</div><div class="kl">top harness · ${
+  }%</div><div class="kl">AI-assisted, by lines changed (${group(total.lines)})</div></div>
+<div class="card"><div class="k">${esc(topH[0])}</div><div class="kl">top harness · ${
     pc(topH[1], total.ai_commits)
   } of AI commits</div></div>
 </div>
@@ -221,9 +203,7 @@ When AI lines run well above AI commits and non-AI commits shrink, agents are bu
     stack(total.lines_by_family, total.lines)
   }</div><div class="legend">${legend}</div></div>
 <div class="grid2">
-<div class="card"><h2>By harness (AI commits)</h2>${
-    bars(total.by_harness, total.ai_commits)
-  }</div>
+<div class="card"><h2>By harness (AI commits)</h2>${bars(total.by_harness, total.ai_commits)}</div>
 <div class="card"><h2>Top models (AI commits)</h2>${
     bars(total.by_harness_model, total.ai_commits, 12, "bar2")
   }</div>

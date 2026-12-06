@@ -44,11 +44,7 @@ function pyRe(
         return `\\${c}`;
     }
   });
-  const src = mode === "fullmatch"
-    ? `^(?:${body})$`
-    : mode === "match"
-    ? `^(?:${body})`
-    : body;
+  const src = mode === "fullmatch" ? `^(?:${body})$` : mode === "match" ? `^(?:${body})` : body;
   return new RegExp(src, `su${ignoreCase ? "i" : ""}${global ? "g" : ""}`);
 }
 

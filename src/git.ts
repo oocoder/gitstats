@@ -161,8 +161,6 @@ export async function defaultAuthorRegex(
     stdout: "piped",
     stderr: "null",
   }).outputSync();
-  const email = result.success
-    ? new TextDecoder().decode(result.stdout).trim()
-    : "";
+  const email = result.success ? new TextDecoder().decode(result.stdout).trim() : "";
   return email ? email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : ".*";
 }
