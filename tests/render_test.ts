@@ -55,6 +55,18 @@ Deno.test("month chart column", () => {
   assertEq(html.split('<div class="col">').length - 1, 18);
 });
 
+Deno.test("month chart pct uses month_detail, not the by_month family sum", () => {
+  // Real pipeline shape: by_month carries only AI family counts, never an
+  // Unattributed key. Regression: sum(by_month) == ai would show "100%" always.
+  const realistic: Totals = {
+    ...total,
+    by_month: { "2026-12": { Anthropic: 5 } },
+  };
+  const h = renderHtml(realistic, { plain: mk(2, 1) }, "scope");
+  assertStringIncludes(h, '<div class="cpct">50%</div>');
+  assert(!h.includes('<div class="cpct">100%</div>'));
+});
+
 Deno.test("repo table escapes names and sorts by commits", () => {
   assertStringIncludes(html, "<td>a&amp;b&lt;c</td>");
   assert(html.indexOf("a&amp;b") < html.indexOf("<td>plain</td>"));

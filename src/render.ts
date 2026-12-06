@@ -195,13 +195,16 @@ export function renderHtml(
   ): [string, Record<string, number>] => [k, bm[k] ?? {}]);
   const peak = Math.max(...months.map(([, c]) => sum(c)));
   const cols = months.map(([m, c]) => {
-    const tot = sum(c);
+    // by_month holds only AI family counts, so its sum is not the commit total;
+    // month_detail is authoritative. Fall back for malformed inputs.
+    const md = total.month_detail[m];
+    const tot = md?.commits ?? sum(c);
     const segs = [...FAM_ORDER].reverse().filter((f) => c[f]).map((f) =>
       `<span class="cseg f-${famClass(f)}" style="height:${
         fixed(100 * (c[f] ?? 0) / peak, 2)
       }%" title="${m} ${f}: ${c[f] ?? 0}"></span>`
     ).join("");
-    const ai = tot - (c["Unattributed"] ?? 0);
+    const ai = md?.ai ?? (tot - (c["Unattributed"] ?? 0));
     return `<div class="col"><div class="cbar" title="${m}: ${tot} commits, ${
       pc(ai, tot)
     } AI">${segs}</div>` +
