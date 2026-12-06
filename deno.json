@@ -3,9 +3,9 @@
     "fmt": "deno fmt",
     "fmt:check": "deno fmt --check",
     "lint": "deno lint",
-    "check": "deno check src/ tests/",
+    "check": "deno fmt --check && deno lint && deno check src/ tests/",
     "test": "deno test -A tests/",
-    "gate": "deno fmt --check && deno lint && deno check src/ tests/ && deno test -A tests/",
+    "gate": "deno task check && deno task test",
     "run": "deno run --allow-read --allow-write --allow-run=git,rg,open --allow-env=HOME,AI_STATS_AUTHORS src/main.ts"
   },
   "imports": {
