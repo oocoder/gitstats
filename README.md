@@ -1,4 +1,4 @@
-# ai-stats
+# gitstats
 
 A local, read-only dashboard of how much of your git history was co-authored by AI harnesses and
 models.
@@ -33,7 +33,7 @@ vendor address credits the vendor's account (for example `claude` or `codex`) in
 so the numbers describe your work and not your teammates'. Patterns live in
 `~/.config/ai-stats/authors.txt`. The same commit found in two clones is counted once, by SHA.
 
-**Missing labels.** If a commit has no trailer, or the trailer says "unknown", ai-stats looks the
+**Missing labels.** If a commit has no trailer, or the trailer says "unknown", gitstats looks the
 commit up in the session logs (git's `[branch sha] subject` output as recorded by the agents) and
 infers the harness and model from there.
 
@@ -48,7 +48,7 @@ Requires [Deno 2](https://deno.com).
 ```sh
 deno install -g --name gitstats \
   --allow-read --allow-write --allow-run=git,rg,open --allow-env=HOME,AI_STATS_AUTHORS \
-  https://raw.githubusercontent.com/oocoder/ai-stats/main/src/main.ts
+  https://raw.githubusercontent.com/oocoder/gitstats/main/src/main.ts
 ```
 
 Permission flags go before the URL. `gitstats` lands in `~/.deno/bin` by default (or

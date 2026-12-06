@@ -1,6 +1,6 @@
 ---
 purpose: >
-  Index for the ai-stats repo: what the tool is, how the code is shaped, and
+  Index for the gitstats repo: what the tool is, how the code is shaped, and
   where to look before changing anything. Read this first; do not violate it.
 how_to_read: >
   Front matter, then the architect summary (what the system is as shipped),
@@ -18,7 +18,7 @@ sections:
   - Developer map
 ---
 
-# ai-stats
+# gitstats
 
 How much of your code each AI harness and model helped write, across every repo under `~/projects`.
 Local only: it reads git history and agent session logs on this machine and writes a self-contained
@@ -118,7 +118,7 @@ flowchart LR
 ## Status
 
 - v0.4.0 (tagged): one command (`gitstats [DIR]`); MIT licensed; ready to publish, visibility flip
-  pending on github.com/oocoder/ai-stats.
+  pending on github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 
 ## Open items
