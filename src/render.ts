@@ -348,7 +348,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
     fixed(total.ai_pct, 0)
   }%</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)} commits; ${
     group(total.inferred)
-  } inferred from session logs)</div></div>
+  } inferred from logs)</div></div>
 <div class="card"><div class="k">${
     fixed(total.ai_lines_pct, 0)
   }%</div><div class="kl">AI-assisted, by lines changed (${group(total.lines)} lines)</div></div>
