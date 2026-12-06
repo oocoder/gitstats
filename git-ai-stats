@@ -1,9 +1,0 @@
-#!/bin/sh
-# git ai-stats: AI co-author share of your commits (Deno TypeScript).
-# git runs any `git-<name>` program on PATH; ~/.local/bin/{ai-stats,git-ai-stats}
-# are symlinks to this file. Requires deno 2 on PATH.
-exec deno run --quiet \
-  --allow-read --allow-write \
-  --allow-run=git,rg \
-  --allow-env=HOME,AI_STATS_AUTHORS \
-  "$HOME/projects/ai-stats/src/main.ts" "$@"
