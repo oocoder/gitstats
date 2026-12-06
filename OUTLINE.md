@@ -123,8 +123,11 @@ flowchart LR
 
 ## Open items
 
-- Host-change-log style automation commits count as Unattributed; the fix is for such automations to
-  add their own co-author trailer.
+- Host-log style automation no longer counts as Unattributed: those scripts now commit as a
+  dedicated bot author (`ops-bot@pensi.work`) outside the authors file, so the commits are simply
+  not the operator's. A repo with unattended automation that still commits as the human should do
+  the same (a separate bot author identity, per the github-actions[bot] convention; a co-author
+  trailer is for human+AI pairs).
 - Index schema versioning: `session-index.json` has no schema version; a stale or corrupt index
   silently changes inferred attributions (rebuild to fix).
 - Possible follow-up: a `deno compile` binary instead of the deno-install entry.
