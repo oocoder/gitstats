@@ -1,0 +1,240 @@
+import { BULK_FILE_LINES } from "./types.ts";
+import type { Summary, Totals } from "./types.ts";
+import { fixed, group, groupFixed0 } from "./report.ts";
+
+export const FAM_ORDER: readonly string[] = [
+  "Anthropic",
+  "OpenAI",
+  "Open-weight",
+  "Google",
+  "Unknown",
+  "No AI",
+];
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** Python `html.escape(s, quote=True)`. */
+function esc(s: string): string {
+  return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+    .replaceAll("'", "&#x27;");
+}
+
+const famClass = (f: string): string => f.replace(/[^A-Za-z]/g, "");
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+const pc = (n: number, d: number): string =>
+  d ? `${fixed(100 * n / d, 0)}%` : "0%";
+const sum = (o: Record<string, number>): number =>
+  Object.values(o).reduce((a, b) => a + b, 0);
+
+function bars(
+  d: Record<string, number>,
+  denom: number,
+  limit = 12,
+  cls = "bar",
+): string {
+  return Object.entries(d).slice(0, limit).map(([k, v]) => {
+    const w = denom ? 100 * v / denom : 0;
+    return `<div class="brow"><span class="blabel" title="${esc(k)}">${
+      esc(k)
+    }</span>` +
+      `<span class="btrack"><span class="${cls}" style="width:${
+        fixed(w, 1)
+      }%"></span></span>` +
+      `<span class="bval">${group(v)} <em>${pc(v, denom)}</em></span></div>`;
+  }).join("\n");
+}
+
+function stack(d: Record<string, number>, denom: number): string {
+  const segs = denom
+    ? FAM_ORDER.filter((f) => d[f]).map((f) => {
+      const v = d[f] ?? 0;
+      return `<span class="seg f-${famClass(f)}" style="width:${
+        fixed(100 * v / denom, 2)
+      }%" title="${f}: ${group(v)} (${pc(v, denom)})"></span>`;
+    }).join("")
+    : "";
+  return `<div class="stack">${segs}</div>`;
+}
+
+/** Renders the HTML dashboard. Port of Python `render`. */
+export function renderHtml(
+  total: Totals,
+  per: Record<string, Summary>,
+  scope: string,
+): string {
+  const bm = total.by_month;
+  const bmKeys = Object.keys(bm);
+  const now = new Date();
+  const end = bmKeys.length
+    ? bmKeys.reduce((a, b) => (b > a ? b : a))
+    : `${String(now.getFullYear()).padStart(4, "0")}-${
+      pad2(now.getMonth() + 1)
+    }`;
+  let [y, mo] = end.split("-").map(Number);
+  const keys: string[] = [];
+  for (let i = 0; i < 18; i++) {
+    keys.push(`${String(y).padStart(4, "0")}-${pad2(mo)}`);
+    mo -= 1;
+    if (mo === 0) [y, mo] = [y - 1, 12];
+  }
+  const months = keys.reverse().map((
+    k,
+  ): [string, Record<string, number>] => [k, bm[k] ?? {}]);
+  const peak = Math.max(...months.map(([, c]) => sum(c)));
+  const cols = months.map(([m, c]) => {
+    const tot = sum(c);
+    const segs = [...FAM_ORDER].reverse().filter((f) => c[f]).map((f) =>
+      `<span class="cseg f-${famClass(f)}" style="height:${
+        fixed(100 * (c[f] ?? 0) / peak, 2)
+      }%" title="${m} ${f}: ${c[f] ?? 0}"></span>`
+    ).join("");
+    const ai = tot - (c["No AI"] ?? 0);
+    return `<div class="col"><div class="cbar" title="${m}: ${tot} commits, ${
+      pc(ai, tot)
+    } AI">${segs}</div>` +
+      `<div class="clab">${
+        m.slice(2).replaceAll("-", "/")
+      }</div><div class="cpct">${pc(ai, tot)}</div></div>`;
+  });
+  const famCommits: Record<string, number> = { ...total.by_family };
+  famCommits["No AI"] = total.commits - total.ai_commits;
+  const legend = FAM_ORDER.map((f) =>
+    `<span class="lg"><span class="sw f-${famClass(f)}"></span>${f}</span>`
+  ).join("");
+  const repoRows = Object.entries(per).sort((a, b) =>
+    b[1].commits - a[1].commits
+  )
+    .map(([name, r]) => {
+      const fc: Record<string, number> = { ...r.by_family };
+      fc["No AI"] = r.commits - r.ai_commits;
+      const top = Object.keys(r.by_harness)[0] ?? "—";
+      return `<tr><td>${esc(name)}</td><td class="n">${
+        group(r.commits)
+      }</td><td class="n">${fixed(r.ai_pct, 0)}%</td>` +
+        `<td class="n">${fixed(r.ai_lines_pct, 0)}%</td><td>${
+          esc(top)
+        }</td><td class="sc">${stack(fc, r.commits)}</td></tr>`;
+    });
+  const topH: [string, number] = Object.entries(total.by_harness)[0] ??
+    ["—", 0];
+  const mrows = Object.entries(total.month_detail).slice(-12).reverse().map(
+    ([k, d]) => {
+      const c = d.commits, ai = d.ai, mine = c - ai;
+      const mix = Object.entries(d.harness).slice(0, 3)
+        .map(([h, v]) => `${esc(h)} ${fixed(100 * v / c, 0)}%`).join(", ");
+      const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
+      return `<tr><td>${label}</td><td class="n">${group(c)}</td>` +
+        `<td class="n">${pc(ai, c)}</td><td class="n">${
+          pc(d.ai_lines, d.lines)
+        }</td>` +
+        `<td class="n">${
+          ai ? groupFixed0(d.ai_lines / ai) : "—"
+        }</td><td class="n">${
+          mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "—"
+        }</td>` +
+        `<td>${mix}</td></tr>`;
+    },
+  );
+  const gen = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${
+    pad2(now.getDate())
+  } ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Contribution</title><style>
+:root{--bg:#f7f6f3;--card:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e6e4de;--track:#efede8;
+--anthropic:#d97757;--openai:#10a37f;--openweight:#5b7cfa;--google:#e3a008;--unknown:#a8a6a0;--human:#64748b}
+@media (prefers-color-scheme:dark){:root{--bg:#151514;--card:#1f1f1d;--ink:#ecebe7;--mute:#a09e98;--line:#2e2d2a;--track:#2a2926;--human:#94a3b8;--unknown:#8c8984}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:13px;margin-bottom:22px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 12px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.k{font-size:28px;font-weight:650;letter-spacing:-.02em}.kl{color:var(--mute);font-size:12.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}@media (max-width:760px){.grid2{grid-template-columns:1fr}}
+.full{margin-bottom:12px}
+.chart{display:flex;align-items:flex-end;gap:6px;height:200px;padding-top:8px;overflow-x:auto}
+.col{flex:1 0 30px;display:flex;flex-direction:column;align-items:center;height:100%}
+.cbar{flex:1;width:70%;display:flex;flex-direction:column-reverse;justify-content:flex-start}
+.cseg{display:block;width:100%}.cbar .cseg:last-child{border-radius:4px 4px 0 0}
+.clab{font-size:11px;color:var(--mute);margin-top:4px}.cpct{font-size:10.5px;color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;color:var(--mute)}.lg{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+.f-Anthropic{background:var(--anthropic)}.f-OpenAI{background:var(--openai)}.f-Openweight{background:var(--openweight)}.f-Google{background:var(--google)}.f-Unknown{background:repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px),var(--track)}.f-NoAI{background:var(--human)}
+.stack{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--track)}.seg{display:block;height:100%}
+.srow{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;margin:8px 0;font-size:12.5px;color:var(--mute)}
+.brow{display:grid;grid-template-columns:minmax(0,190px) 1fr 104px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.blabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btrack{height:10px;background:var(--track);border-radius:5px;overflow:hidden}
+.bar{display:block;height:100%;background:var(--anthropic);border-radius:5px}.bar2{display:block;height:100%;background:var(--openweight);border-radius:5px}
+.bval{text-align:right;font-variant-numeric:tabular-nums}.bval em{color:var(--mute);font-style:normal;margin-left:4px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
+.tw{overflow-x:auto}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}
+</style></head><body><main>
+<h1>AI Contribution</h1>
+<div class="sub">Commits authored by you, classified by their <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line · ${
+    esc(scope)
+  } · generated ${gen}</div>
+<div class="kpis">
+<div class="card"><div class="k">${
+    group(total.commits)
+  }</div><div class="kl">commits across ${total.repos} repos</div></div>
+<div class="card"><div class="k">${
+    fixed(total.ai_pct, 0)
+  }%</div><div class="kl">AI-assisted, by commits (${
+    group(total.ai_commits)
+  }; ${group(total.inferred)} inferred from session logs)</div></div>
+<div class="card"><div class="k">${
+    fixed(total.ai_lines_pct, 0)
+  }%</div><div class="kl">AI-assisted, by lines changed (${
+    group(total.lines)
+  })</div></div>
+<div class="card"><div class="k">${
+    esc(topH[0])
+  }</div><div class="kl">top harness · ${
+    pc(topH[1], total.ai_commits)
+  } of AI commits</div></div>
+</div>
+<div class="card full"><h2>Commits per month by model family</h2><div class="chart">${
+    cols.join("")
+  }</div><div class="legend">${legend}</div></div>
+<div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th class="n">Lines per AI commit</th><th class="n">Lines per non-AI commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
+<tbody>${mrows.join("")}</tbody></table></div>
+<div class="note" style="margin-top:12px"><b>How to read it.</b> AI by commits = how often you delegate. AI by lines = how much of the changed code flows through agents.
+Non-AI commits are those with no co-author line and no session-log match: mostly your own edits (notes, docs, config, quick fixes). Your prompts to agents never appear in git.
+When AI lines run well above AI commits and non-AI commits shrink, agents are building and you're steering. Compare month to month; the lifetime totals above can't show a trend.</div></div>
+<div class="card full"><h2>Family share: commits vs lines changed</h2>
+<div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
+<div class="srow"><span>Lines changed</span>${
+    stack(total.lines_by_family, total.lines)
+  }</div><div class="legend">${legend}</div></div>
+<div class="grid2">
+<div class="card"><h2>By harness (AI commits)</h2>${
+    bars(total.by_harness, total.ai_commits)
+  }</div>
+<div class="card"><h2>Top models (AI commits)</h2>${
+    bars(total.by_harness_model, total.ai_commits, 12, "bar2")
+  }</div>
+</div>
+<div class="card full"><h2>By repo</h2><div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th>Top harness</th><th>Mix</th></tr></thead>
+<tbody>${repoRows.join("")}</tbody></table></div></div>
+<div class="note">How to read: an AI-assisted commit has an AI co-author line; it doesn't mean the AI wrote every line. The first co-author line is the primary.
+Lines changed = added + deleted, excluding lockfiles, binaries and any file changing more than ${
+    group(BULK_FILE_LINES)
+  } lines in one commit (generated or data).
+"Inferred" commits had a missing or "unknown" label; their harness and model come from the session log that created them (git's "[branch sha] subject" output in Claude Code / Codex / pi logs; refresh with <code>git ai-stats --build-index</code>).
+"Unknown" means no label and no log evidence. It shrinks as new commits follow the convention. Regenerate: <code>git ai-stats --scan ~/projects --html FILE</code>.</div>
+</main></body></html>`;
+}
