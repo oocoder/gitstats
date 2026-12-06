@@ -7,6 +7,10 @@ It reads your git history and the session logs that Claude Code, Codex and pi ke
 then writes one self-contained HTML file. Nothing is uploaded, and nothing in your repos is
 modified.
 
+![Dashboard](assets/dashboard.png)
+
+*Fixture data, not a real scan.*
+
 ## The convention it measures
 
 When an agent helps with a commit, the commit message ends with exactly one co-author line:
