@@ -35,7 +35,7 @@ gitstats --version
 
 Installed via `deno install -g` (see README.md) with scoped permissions. v0.4.0 (breaking) removed
 the text report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`),
-the `ai` subcommands and the old names (git-ai-stats, ai-stats, ai-dashboard, `git ai-stats`).
+the `ai` subcommands and the older command names.
 
 Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard) and
 `$TMPDIR/gitstats/session-index.json` (log index). Both ephemeral: the OS purges tmp.

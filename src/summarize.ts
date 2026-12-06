@@ -1,4 +1,4 @@
-/** Port of `summarize` from the Python `git-ai-stats`. Pure, no I/O. */
+/** Port of `summarize` from the original Python tool. Pure, no I/O. */
 import { family } from "./classify.ts";
 import type { CommitRow, MonthDetail, Summary } from "./types.ts";
 

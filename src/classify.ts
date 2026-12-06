@@ -1,6 +1,6 @@
 /**
  * Co-author classification: port of norm_model / classify / canon / family
- * from the Python `git-ai-stats`. Pure, no I/O.
+ * from the original Python tool. Pure, no I/O.
  *
  * Patterns are copied verbatim from the Python source and translated by
  * `pyRe` so they behave like Python's `re` on str patterns:
