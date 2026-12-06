@@ -26,12 +26,12 @@ Deno.test("buildSessionIndex indexes sha and unique long subjects", () => {
   buildSessionIndex(out, { PI: logs });
   const index = loadSessionIndex(out);
   assertEquals(index.lookup("1234567fffffff", "unmatched subject"), [
-    "PI",
+    "Ollama/PI",
     "glm-5.3",
   ]);
   assertEquals(
     index.lookup("no-match", "A second distinct subject that is long enough"),
-    ["PI", "glm-5.3"],
+    ["Ollama/PI", "glm-5.3"],
   );
   assertEquals(index.lookup("no-match", "short"), null);
   const raw = JSON.parse(Deno.readTextFileSync(out));
