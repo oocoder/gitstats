@@ -1,10 +1,11 @@
+import { tmpdir } from "node:os";
 import type { Attribution } from "./types.ts";
 import { canon } from "./classify.ts";
 
 export interface SessionIndex {
   lookup(sha: string, subject: string): Attribution | null;
 }
-export const INDEX_PATH = `${Deno.env.get("HOME") ?? ""}/.local/share/ai-stats/session-index.json`;
+export const INDEX_PATH = `${tmpdir()}/ai-stats/session-index.json`;
 export const COMMIT_OUT = String
   .raw`\[[^\]\s"\\]+ ([0-9a-f]{7,12})\] ([^"\\\n]{3,200})`;
 export const LOG_DIRS = {

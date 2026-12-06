@@ -9,7 +9,7 @@ modified.
 
 ![Dashboard](assets/dashboard.png)
 
-*Fixture data, not a real scan.*
+_Fixture data, not a real scan._
 
 ## The convention it measures
 
@@ -66,8 +66,8 @@ gitstats --version
 ```
 
 One command does everything: it rebuilds the session-log index, scans every git repo under `DIR`,
-writes the dashboard to `~/.local/share/ai-stats/ai-contribution.html`, and opens it. Usage errors
-go to stderr with exit code 2.
+writes the dashboard to `$TMPDIR/ai-stats/ai-contribution.html`, and opens it. Output is ephemeral:
+the OS purges tmp directories. Usage errors go to stderr with exit code 2.
 
 The dashboard shows:
 
@@ -79,8 +79,9 @@ The dashboard shows:
 
 It is plain HTML with inline CSS and JS, so it works offline and you can open it from disk.
 
-Version 0.4.0 (the public debut; earlier internal revisions existed) removed the text report, `--json`, `--per-repo`, `--since`, `--author`, `--html`,
-`--scan`, the `ai` subcommands and the older command names. If you used any of those, pin 3.0.0.
+Version 0.4.0 (the public debut; earlier internal revisions existed) removed the text report,
+`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`, the `ai` subcommands and the
+older command names. If you used any of those, pin 3.0.0.
 
 ## Configuration
 
@@ -102,9 +103,8 @@ point at a different file.
 | Codex       | `~/.codex/sessions`    |
 | pi          | `~/.pi/agent/sessions` |
 
-**Index.** The log lookup is cached in `~/.local/share/ai-stats/session-index.json` and rebuilt on
-every run. Claude Code keeps roughly 30 days of logs, so older untagged commits can no longer be
-inferred.
+**Index.** The log lookup is cached in `$TMPDIR/ai-stats/session-index.json` and rebuilt on every
+run. Claude Code keeps roughly 30 days of logs, so older untagged commits can no longer be inferred.
 
 ## Privacy
 

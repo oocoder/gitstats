@@ -1,5 +1,6 @@
 /** gitstats: one command — scan git repos, write the AI-contribution dashboard, open it. */
 import { basename, dirname, resolve } from "jsr:@std/path@^1";
+import { tmpdir } from "node:os";
 import { buildSessionIndex, INDEX_PATH, loadSessionIndex } from "./index.ts";
 import { defaultAuthorRegex, findRepos, repoCommits } from "./git.ts";
 import { summarize } from "./summarize.ts";
@@ -10,9 +11,7 @@ export const VERSION = "0.4.0";
 /** Usage errors exit 2; runtime failures exit 1. */
 export const EXIT_USAGE = 2;
 const DEFAULT_DIR = `${Deno.env.get("HOME") ?? ""}/projects`;
-const DEFAULT_DASHBOARD = `${
-  Deno.env.get("HOME") ?? ""
-}/.local/share/ai-stats/ai-contribution.html`;
+const DEFAULT_DASHBOARD = `${tmpdir()}/ai-stats/ai-contribution.html`;
 
 export interface CliArgs {
   dir: string;
@@ -43,7 +42,7 @@ Usage:
   gitstats [DIR]        generate the AI-contribution dashboard and open it
 
 DIR defaults to ~/projects; every git repo under it (depth 3) is scanned.
-The dashboard lands in ~/.local/share/ai-stats/ai-contribution.html.
+The dashboard lands in ${DEFAULT_DASHBOARD} (ephemeral: the OS purges tmp).
 
 Counts commits whose author email matches ~/.config/ai-stats/authors.txt
 (AI_STATS_AUTHORS overrides the path), classifies each by its
