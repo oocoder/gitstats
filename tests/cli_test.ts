@@ -75,6 +75,16 @@ Deno.test("run: usage error goes to stderr with exit 2", async () => {
   assertStringIncludes(errs[0], "CLI_USAGE");
 });
 
+Deno.test("run: missing scan dir fails fast, no index build, no empty dashboard", async () => {
+  const c = capture();
+  const { io, lines, errs } = c;
+  const missing = "/no-such-dir-gitstats-test";
+  assertEquals(await run([missing], io), EXIT_USAGE);
+  assertEquals(lines.length, 0);
+  assertEquals(c.indexed, 0);
+  assertStringIncludes(errs[0], `no such directory: ${missing}`);
+});
+
 Deno.test("run: dashboard from a fixture repo — write, no real open", async () => {
   const root = Deno.makeTempDirSync();
   const repo = `${root}/fixture`;

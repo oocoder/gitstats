@@ -104,6 +104,15 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     io.out(`gitstats ${VERSION} (deno)`);
     return 0;
   }
+  // Validate before any work: a missing scan dir otherwise silently writes an empty dashboard.
+  try {
+    if (!(await Deno.stat(parsed.dir)).isDirectory) throw new Error("not a directory");
+  } catch {
+    io.err(
+      `CLI_USAGE no such directory: ${parsed.dir}. Pass the folder that holds your git repos: gitstats DIR. See: gitstats --help`,
+    );
+    return EXIT_USAGE;
+  }
   (io.buildIndex ?? (() => buildSessionIndex()))();
   const output = io.dashboardFile ?? DEFAULT_DASHBOARD;
   const { rows, per } = scanRepos(
