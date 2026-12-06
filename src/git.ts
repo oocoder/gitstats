@@ -142,8 +142,8 @@ export function findRepos(root: string): string[] {
 }
 
 export async function defaultAuthorRegex(
-  authorsFile: string = Deno.env.get("AI_STATS_AUTHORS") ??
-    "~/.config/ai-stats/authors.txt",
+  authorsFile: string = Deno.env.get("GITSTATS_AUTHORS") ??
+    "~/.config/gitstats/authors.txt",
 ): Promise<string> {
   const path = authorsFile === "~"
     ? Deno.env.get("HOME") ?? authorsFile

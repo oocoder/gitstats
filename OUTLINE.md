@@ -37,8 +37,8 @@ Installed via `deno install -g` (see README.md) with scoped permissions. v0.4.0 
 the text report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`),
 the `ai` subcommands and the old names (git-ai-stats, ai-stats, ai-dashboard, `git ai-stats`).
 
-Output: `$TMPDIR/ai-stats/ai-contribution.html` (dashboard) and
-`$TMPDIR/ai-stats/session-index.json` (log index). Both ephemeral: the OS purges tmp.
+Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard) and
+`$TMPDIR/gitstats/session-index.json` (log index). Both ephemeral: the OS purges tmp.
 
 ## 2. The convention it measures
 
@@ -51,7 +51,7 @@ e.g. Claude (opus 5.5) <noreply@anthropic.com> · Codex (gpt-6.2 astra) <noreply
 ```
 
 The address is the vendor's, so GitHub credits the vendor's account. The commit author is you; the
-author-email regexes live in `~/.config/ai-stats/authors.txt` (override with `AI_STATS_AUTHORS`),
+author-email regexes live in `~/.config/gitstats/authors.txt` (override with `GITSTATS_AUTHORS`),
 deliberately outside this repo.
 
 ## 3. How a commit is classified

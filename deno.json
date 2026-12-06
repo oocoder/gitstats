@@ -6,7 +6,7 @@
     "check": "deno fmt --check && deno lint && deno check src/ tests/",
     "test": "deno test -A tests/",
     "gate": "deno task check && deno task test",
-    "run": "deno run --allow-read --allow-write --allow-run=git,rg,open --allow-env=HOME,AI_STATS_AUTHORS src/main.ts"
+    "run": "deno run --allow-read --allow-write --allow-run=git,rg,open --allow-env=HOME,GITSTATS_AUTHORS src/main.ts"
   },
   "imports": {
     "@std/assert": "jsr:@std/assert@^1",

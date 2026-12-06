@@ -5,7 +5,7 @@ import { canon } from "./classify.ts";
 export interface SessionIndex {
   lookup(sha: string, subject: string): Attribution | null;
 }
-export const INDEX_PATH = `${tmpdir()}/ai-stats/session-index.json`;
+export const INDEX_PATH = `${tmpdir()}/gitstats/session-index.json`;
 export const COMMIT_OUT = String
   .raw`\[[^\]\s"\\]+ ([0-9a-f]{7,12})\] ([^"\\\n]{3,200})`;
 export const LOG_DIRS = {

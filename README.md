@@ -31,7 +31,7 @@ vendor address credits the vendor's account (for example `claude` or `codex`) in
 
 **Which commits count.** Only commits whose author email matches one of your patterns are counted,
 so the numbers describe your work and not your teammates'. Patterns live in
-`~/.config/ai-stats/authors.txt`. The same commit found in two clones is counted once, by SHA.
+`~/.config/gitstats/authors.txt`. The same commit found in two clones is counted once, by SHA.
 
 **Missing labels.** If a commit has no trailer, or the trailer says "unknown", gitstats looks the
 commit up in the session logs (git's `[branch sha] subject` output as recorded by the agents) and
@@ -48,14 +48,14 @@ Requires [Deno 2](https://deno.com).
 ```sh
 deno install -g --name gitstats \
   --allow-read --allow-write --allow-run=git,rg,open \
-  --allow-env=HOME,AI_STATS_AUTHORS,TMPDIR,TMP,TEMP \
+  --allow-env=HOME,GITSTATS_AUTHORS,TMPDIR,TMP,TEMP \
   https://raw.githubusercontent.com/oocoder/gitstats/main/src/main.ts
 ```
 
 Permission flags go before the URL. `gitstats` lands in `~/.deno/bin` by default (or
 `$DENO_INSTALL_ROOT/bin`), so make sure that directory is on your `PATH`. The scoped permissions
 mean the tool can read files, write files, run only `git`, `rg` and `open`, and read only the
-`HOME`, `AI_STATS_AUTHORS` and temp-dir environment variables. It has no network permission. `rg`
+`HOME`, `GITSTATS_AUTHORS` and temp-dir environment variables. It has no network permission. `rg`
 (ripgrep) must be installed for session-log inference.
 
 ## Usage
@@ -67,7 +67,7 @@ gitstats --version
 ```
 
 One command does everything: it rebuilds the session-log index, scans every git repo under `DIR`,
-writes the dashboard to `$TMPDIR/ai-stats/ai-contribution.html`, and opens it. Output is ephemeral:
+writes the dashboard to `$TMPDIR/gitstats/ai-contribution.html`, and opens it. Output is ephemeral:
 the OS purges tmp directories. Usage errors go to stderr with exit code 2; a missing `DIR` fails
 fast with a hint instead of writing an empty dashboard.
 
@@ -87,8 +87,8 @@ older command names. If you used any of those, pin 3.0.0.
 
 ## Configuration
 
-**Authors file.** `~/.config/ai-stats/authors.txt` holds one regular expression per line, matched
-against the commit author email. Lines starting with `#` are comments. Set `AI_STATS_AUTHORS` to
+**Authors file.** `~/.config/gitstats/authors.txt` holds one regular expression per line, matched
+against the commit author email. Lines starting with `#` are comments. Set `GITSTATS_AUTHORS` to
 point at a different file.
 
 ```
@@ -105,7 +105,7 @@ point at a different file.
 | Codex       | `~/.codex/sessions`    |
 | pi          | `~/.pi/agent/sessions` |
 
-**Index.** The log lookup is cached in `$TMPDIR/ai-stats/session-index.json` and rebuilt on every
+**Index.** The log lookup is cached in `$TMPDIR/gitstats/session-index.json` and rebuilt on every
 run. Claude Code keeps roughly 30 days of logs, so older untagged commits can no longer be inferred.
 
 ## Privacy
