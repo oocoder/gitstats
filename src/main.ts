@@ -123,8 +123,12 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     ),
   );
   const total: Totals = { ...summarize(rows), repos: Object.keys(per).length };
+  // Display scope with HOME shortened to ~, so a shared dashboard does not leak the username.
+  const home = Deno.env.get("HOME") ?? "";
+  const absDir = resolve(parsed.dir);
+  const scope = home && absDir.startsWith(`${home}/`) ? `~${absDir.slice(home.length)}` : absDir;
   await Deno.mkdir(dirname(output), { recursive: true });
-  await Deno.writeTextFile(output, renderHtml(total, per, parsed.dir));
+  await Deno.writeTextFile(output, renderHtml(total, per, scope));
   io.out(`wrote ${output}`);
   try {
     io.open?.(output);

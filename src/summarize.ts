@@ -102,7 +102,7 @@ export function summarize(rows: readonly CommitRow[]): Summary {
     linesFam.add(f, n);
     dm.ai += 1;
     dm.ai_lines += n;
-    dm.harness.add(t === "PI" ? "Ollama/PI" : t);
+    dm.harness.add(t);
   }
   const linesTotal = linesFam.total();
   const linesAi = linesTotal - linesFam.get("Unattributed");

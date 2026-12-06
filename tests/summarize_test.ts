@@ -62,7 +62,7 @@ const WANT: Summary = {
       ai: 2,
       lines: 40,
       ai_lines: 30,
-      harness: { "Unattributed": 1, "Ollama/PI": 1, Claude: 1 },
+      harness: { "Unattributed": 1, "PI": 1, Claude: 1 },
     },
     "2026-02": {
       commits: 3,

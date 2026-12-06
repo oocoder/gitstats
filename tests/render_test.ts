@@ -52,7 +52,15 @@ Deno.test("month chart column", () => {
     '<div class="clab">26/12</div><div class="cpct">50%</div>',
   );
   assertStringIncludes(html, "<td>Dec 2026</td>");
-  assertEq(html.split('<div class="col">').length - 1, 18);
+  assertEq(html.split('<div class="col">').length - 1, 6);
+});
+
+Deno.test("chart window anchors to the data; empty months read as a dash", () => {
+  // Fixture has data only in 2026-12: the window must start near the data,
+  // not 18 months back, and zero months must not claim "0% AI".
+  assertStringIncludes(html, '<div class="cpct">\u2014</div>');
+  assertStringIncludes(html, 'title="2026-07: no commits"');
+  assertStringIncludes(html, 'title="2026-11: no commits"');
 });
 
 Deno.test("month chart pct uses month_detail, not the by_month family sum", () => {
@@ -80,16 +88,46 @@ Deno.test("harness card: title, legend counts, columns, data-h", () => {
   assertStringIncludes(html, "Unattributed <em>5</em>");
   assertStringIncludes(html, 'data-h="unattr"');
   assertStringIncludes(html, "2026-12 · Claude: 5 commits (50%)");
-  assertEq(html.split('<div class="hcol">').length - 1, 18);
+  assertEq(html.split('<div class="hcol">').length - 1, 6);
   assertStringIncludes(html, "2026-11: 0 commits");
+  assertStringIncludes(
+    html,
+    'style="grid-template-columns:96px repeat(6,minmax(14px,1fr))"',
+  );
   assert(html.indexOf("Harness usage per month") < html.indexOf("<h2>Month by month"));
   assert(html.indexOf("Claude <em>") < html.indexOf("Unattributed <em>"));
+});
+
+Deno.test("harness legend counts are all-time, matching the By harness bars", () => {
+  // The chart shows 5 (the windowed month_detail), the legend must show the
+  // all-time by_harness number, same as the bars card.
+  const t2: Totals = { ...total, by_harness: { Claude: 7 } };
+  const h2 = renderHtml(t2, { plain: mk(2, 1) }, "s");
+  assertStringIncludes(h2, "Claude <em>7</em>");
+  assertStringIncludes(h2, "2026-12 · Claude: 5 commits (50%)");
+});
+
+Deno.test("singular commit wording", () => {
+  const t1: Totals = { ...mk(1, 1), repos: 1 };
+  const h1 = renderHtml(t1, { plain: mk(1, 1) }, "s");
+  assertStringIncludes(h1, 'title="2026-12: 1 commit, 100% AI"');
+  assertStringIncludes(h1, "2026-12: 1 commit");
+  assertStringIncludes(h1, "2026-12 · Claude: 1 commit (100%)");
+});
+
+Deno.test("bars carry their harness color; small shares read <1%", () => {
+  assertStringIncludes(html, '<div class="brow" data-h="claude">');
+  assertStringIncludes(html, "background:var(--hc,var(--anthropic))");
+  const t3: Totals = { ...total, by_harness: { Claude: 1 }, ai_commits: 300 };
+  const h3 = renderHtml(t3, { plain: mk(2, 1) }, "s");
+  assertStringIncludes(h3, "<em><1%</em>");
+  assert(!h3.includes("<em>0%</em>"));
 });
 
 Deno.test("heatmap rows, toggle, shared popover", () => {
   assertStringIncludes(
     html,
-    '<div class="hrow"><span class="hname lg" data-h="claude">Claude</span>',
+    'repeat(6,minmax(14px,1fr))"><span class="hname lg" data-h="claude">Claude</span>',
   );
   assertStringIncludes(html, 'class="hc b2"');
   assertStringIncludes(html, 'class="hc b0"');

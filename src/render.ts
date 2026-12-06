@@ -61,7 +61,10 @@ function esc(s: string): string {
 
 const famClass = (f: string): string => f.replace(/[^A-Za-z]/g, "");
 const pad2 = (n: number): string => String(n).padStart(2, "0");
-const pc = (n: number, d: number): string => d ? `${fixed(100 * n / d, 0)}%` : "0%";
+const pc = (n: number, d: number): string =>
+  n && d ? (100 * n / d < 1 ? "<1%" : `${fixed(100 * n / d, 0)}%`) : "0%";
+/** Empty string for singular nouns: commit/commits. */
+const s = (n: number): string => (n === 1 ? "" : "s");
 const sum = (o: Record<string, number>): number => Object.values(o).reduce((a, b) => a + b, 0);
 
 function bars(
@@ -69,10 +72,12 @@ function bars(
   denom: number,
   limit = 12,
   cls = "bar",
+  attr?: (k: string) => string,
 ): string {
   return Object.entries(d).slice(0, limit).map(([k, v]) => {
     const w = denom ? 100 * v / denom : 0;
-    return `<div class="brow"><span class="blabel" title="${esc(k)}">${esc(k)}</span>` +
+    return `<div class="brow"${attr ? ` data-h="${esc(attr(k))}"` : ""}>` +
+      `<span class="blabel" title="${esc(k)}">${esc(k)}</span>` +
       `<span class="btrack"><span class="${cls}" style="width:${fixed(w, 1)}%"></span></span>` +
       `<span class="bval">${group(v)} <em>${pc(v, denom)}</em></span></div>`;
   }).join("\n");
@@ -103,7 +108,7 @@ const HKEY: Record<string, string> = {
   "unknown tool": "unknown",
   [UNATTR]: "unattr",
 };
-const hKey = (h: string): string => HKEY[h] ?? "x" + h.toLowerCase().replace(/[^a-z0-9]/g, "");
+const hKey = (h: string): string => HKEY[h] ?? "x";
 const BUCKETS = [0, 1, 5, 20, 100];
 const bucket = (n: number): number => BUCKETS.findLastIndex((b) => n >= b);
 
@@ -126,7 +131,12 @@ function harnessCards(
     ...[...seen].filter((h) => h !== UNATTR && !prim.includes(h)).sort(),
     ...(seen.has(UNATTR) ? [UNATTR] : []),
   ];
-  const tots = Object.fromEntries(order.map((h) => [h, keys.reduce((a, k) => a + cnt(k, h), 0)]));
+  // Legend counts are all-time (same numbers as the By harness bars); the
+  // chart columns remain the windowed view, which is visually obvious.
+  const tots: Record<string, number> = {};
+  for (const h of order) {
+    tots[h] = h === UNATTR ? total.commits - total.ai_commits : total.by_harness[h] ?? 0;
+  }
   const mt = keys.map((k) => order.reduce((a, h) => a + cnt(k, h), 0));
   const peak = Math.max(1, ...mt);
   const cell = (h: string, t: string): string =>
@@ -135,10 +145,12 @@ function harnessCards(
     const segs = [...order].reverse().filter((h) => cnt(k, h)).map((h) => {
       const v = cnt(k, h);
       return `<span class="hseg" ${
-        cell(h, `${k} · ${h}: ${v} commits (${pc(v, mt[i])})`)
+        cell(h, `${k} · ${h}: ${v} commit${s(v)} (${pc(v, mt[i])})`)
       } style="--c:${fixed(100 * v / peak, 2)}%;--s:${fixed(100 * v / mt[i], 2)}%"></span>`;
     }).join("");
-    return `<div class="hcol"><div class="hbar" data-t="${esc(`${k}: ${mt[i]} commits`)}">${
+    return `<div class="hcol"><div class="hbar" data-t="${
+      esc(`${k}: ${mt[i]} commit${s(mt[i])}`)
+    }">${
       segs || `<span class="hz" tabindex="0" data-t="${k}: 0 commits"></span>`
     }</div><div class="clab">${k.slice(2).replaceAll("-", "/")}</div></div>`;
   }).join("");
@@ -148,7 +160,9 @@ function harnessCards(
     }</em></span>`
   ).join("");
   const rows = order.map((h) =>
-    `<div class="hrow"><span class="hname lg" data-h="${hKey(h)}">${esc(h)}</span>${
+    `<div class="hrow" style="grid-template-columns:96px repeat(${keys.length},minmax(14px,1fr))"><span class="hname lg" data-h="${
+      hKey(h)
+    }">${esc(h)}</span>${
       keys.map((k) => {
         const v = cnt(k, h);
         return `<span class="hc b${bucket(v)}" ${
@@ -183,14 +197,29 @@ export function renderHtml(
   const end = bmKeys.length
     ? bmKeys.reduce((a, b) => (b > a ? b : a))
     : `${String(now.getFullYear()).padStart(4, "0")}-${pad2(now.getMonth() + 1)}`;
-  let [y, mo] = end.split("-").map(Number);
-  const keys: string[] = [];
-  for (let i = 0; i < 18; i++) {
-    keys.push(`${String(y).padStart(4, "0")}-${pad2(mo)}`);
+  const prevMonth = (k: string): string => {
+    let [y, mo] = k.split("-").map(Number);
     mo -= 1;
     if (mo === 0) [y, mo] = [y - 1, 12];
+    return `${String(y).padStart(4, "0")}-${pad2(mo)}`;
+  };
+  const shift = (k: string, n: number): string => {
+    let r = k;
+    for (let i = 0; i < n; i++) r = prevMonth(r);
+    return r;
+  };
+  // Anchor the window to the data: start at the first month with commits,
+  // never older than 18 months back, but at least 6 columns wide.
+  const firstData = bmKeys.length ? bmKeys.reduce((a, b) => (a < b ? a : b)) : end;
+  const start = [firstData, shift(end, 17)].sort().pop() as string;
+  const startPadded = start > shift(end, 5) ? shift(end, 5) : start;
+  const keys: string[] = [];
+  let cur = end;
+  while (cur >= startPadded) {
+    keys.push(cur);
+    cur = prevMonth(cur);
   }
-  const months = keys.reverse().map((
+  const months = keys.map((
     k,
   ): [string, Record<string, number>] => [k, bm[k] ?? {}]);
   const peak = Math.max(...months.map(([, c]) => sum(c)));
@@ -205,12 +234,13 @@ export function renderHtml(
       }%" title="${m} ${f}: ${c[f] ?? 0}"></span>`
     ).join("");
     const ai = md?.ai ?? (tot - (c["Unattributed"] ?? 0));
-    return `<div class="col"><div class="cbar" title="${m}: ${tot} commits, ${
-      pc(ai, tot)
-    } AI">${segs}</div>` +
-      `<div class="clab">${m.slice(2).replaceAll("-", "/")}</div><div class="cpct">${
-        pc(ai, tot)
-      }</div></div>`;
+    const pct = tot ? pc(ai, tot) : "\u2014";
+    return `<div class="col"><div class="cbar" title="${
+      tot ? `${m}: ${tot} commit${s(tot)}, ${pct} AI` : `${m}: no commits`
+    }">${segs}</div>` +
+      `<div class="clab">${
+        m.slice(2).replaceAll("-", "/")
+      }</div><div class="cpct">${pct}</div></div>`;
   });
   const famCommits: Record<string, number> = { ...total.by_family };
   famCommits["Unattributed"] = total.commits - total.ai_commits;
@@ -273,7 +303,7 @@ main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;mar
 .srow{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;margin:8px 0;font-size:12.5px;color:var(--mute)}
 .brow{display:grid;grid-template-columns:minmax(0,190px) 1fr 104px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
 .blabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btrack{height:10px;background:var(--track);border-radius:5px;overflow:hidden}
-.bar{display:block;height:100%;background:var(--anthropic);border-radius:5px}.bar2{display:block;height:100%;background:var(--openweight);border-radius:5px}
+.bar{display:block;height:100%;background:var(--hc,var(--anthropic));border-radius:5px}.bar2{display:block;height:100%;background:var(--hc,var(--openweight));border-radius:5px}.bar,.bar2{min-width:2px}
 .bval{text-align:right;font-variant-numeric:tabular-nums}.bval em{color:var(--mute);font-style:normal;margin-left:4px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
@@ -298,7 +328,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .hseg:hover,.hseg:focus-visible{background:color-mix(in oklch,var(--hc) 80%,var(--ink))}
 .lg em{font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
 .hmap{margin-top:16px;overflow-x:auto}.hhead{font-size:12px;color:var(--mute);margin-bottom:6px}
-.hrow{display:grid;grid-template-columns:96px repeat(18,minmax(14px,1fr));gap:3px;margin:3px 0;align-items:center;font-size:12px;color:var(--mute);min-width:480px}
+.hrow{display:grid;gap:3px;margin:3px 0;align-items:center;font-size:12px;color:var(--mute);min-width:480px}
 .hname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hc{display:block;aspect-ratio:1;border-radius:3px;min-height:14px;background:var(--track)}
 .hc.b1{background:color-mix(in oklch,var(--hc,var(--mute)) 25%,var(--card))}.hc.b2{background:color-mix(in oklch,var(--hc,var(--mute)) 50%,var(--card))}.hc.b3{background:color-mix(in oklch,var(--hc,var(--mute)) 75%,var(--card))}.hc.b4{background:var(--hc,var(--mute))}
@@ -341,9 +371,17 @@ When AI lines run well above AI commits and unattributed commits shrink, agents 
     stack(total.lines_by_family, total.lines)
   }</div><div class="legend">${legend}</div></div>
 <div class="grid2">
-<div class="card"><h2>By harness (AI commits)</h2>${bars(total.by_harness, total.ai_commits)}</div>
+<div class="card"><h2>By harness (AI commits)</h2>${
+    bars(total.by_harness, total.ai_commits, 12, "bar", (h) => hKey(h))
+  }</div>
 <div class="card"><h2>Top models (AI commits)</h2>${
-    bars(total.by_harness_model, total.ai_commits, 12, "bar2")
+    bars(
+      total.by_harness_model,
+      total.ai_commits,
+      12,
+      "bar2",
+      (k) => hKey(k.slice(0, k.indexOf(" ("))),
+    )
   }</div>
 </div>
 <div class="card full"><h2>By repo</h2><div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th>Top harness</th><th>Mix</th></tr></thead>
