@@ -171,7 +171,7 @@ function harnessCards(
       }).join("")
     }</div>`
   ).join("");
-  return `<div class="card full hchart"><div class="hh"><h2>Harness usage per month</h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>counts / share</label></div>
+  return `<div class="card full hchart"><div class="hh"><h2>Harness usage per month</h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label></div>
 <figure role="img" aria-label="Harness usage per month, stacked columns" class="hfig"><div class="chart hch">${cols}</div></figure>
 <div class="legend">${legend}</div>
 <div class="hmap"><div class="hhead">Commits per harness per month</div>${rows}
@@ -231,12 +231,12 @@ export function renderHtml(
     const segs = [...FAM_ORDER].reverse().filter((f) => c[f]).map((f) =>
       `<span class="cseg f-${famClass(f)}" style="height:${
         fixed(100 * (c[f] ?? 0) / peak, 2)
-      }%" title="${m} ${f}: ${c[f] ?? 0}"></span>`
+      }%" title="${m} · ${f}: ${c[f] ?? 0} commit${s(c[f] ?? 0)}"></span>`
     ).join("");
     const ai = md?.ai ?? (tot - (c["Unattributed"] ?? 0));
-    const pct = tot ? pc(ai, tot) : "\u2014";
+    const pct = tot ? pc(ai, tot) : "n/a";
     return `<div class="col"><div class="cbar" title="${
-      tot ? `${m}: ${tot} commit${s(tot)}, ${pct} AI` : `${m}: no commits`
+      tot ? `${m}: ${tot} commit${s(tot)}, ${pct} AI-assisted` : `${m}: no commits`
     }">${segs}</div>` +
       `<div class="clab">${
         m.slice(2).replaceAll("-", "/")
@@ -251,7 +251,7 @@ export function renderHtml(
     .map(([name, r]) => {
       const fc: Record<string, number> = { ...r.by_family };
       fc["Unattributed"] = r.commits - r.ai_commits;
-      const top = Object.keys(r.by_harness)[0] ?? "—";
+      const top = Object.keys(r.by_harness)[0] ?? "n/a";
       return `<tr><td>${esc(name)}</td><td class="n">${group(r.commits)}</td><td class="n">${
         fixed(r.ai_pct, 0)
       }%</td>` +
@@ -260,7 +260,7 @@ export function renderHtml(
         }</td></tr>`;
     });
   const topH: [string, number] = Object.entries(total.by_harness)[0] ??
-    ["—", 0];
+    ["n/a", 0];
   const mrows = Object.entries(total.month_detail).slice(-12).reverse().map(
     ([k, d]) => {
       const c = d.commits, ai = d.ai, mine = c - ai;
@@ -269,8 +269,8 @@ export function renderHtml(
       const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
       return `<tr><td>${label}</td><td class="n">${group(c)}</td>` +
         `<td class="n">${pc(ai, c)}</td><td class="n">${pc(d.ai_lines, d.lines)}</td>` +
-        `<td class="n">${ai ? groupFixed0(d.ai_lines / ai) : "—"}</td><td class="n">${
-          mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "—"
+        `<td class="n">${ai ? groupFixed0(d.ai_lines / ai) : "n/a"}</td><td class="n">${
+          mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "n/a"
         }</td>` +
         `<td>${mix}</td></tr>`;
     },
@@ -337,7 +337,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 #htip{position:fixed;inset:auto;margin:0;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:4px 8px;border-radius:6px;font-size:12px;pointer-events:none;white-space:nowrap}
 </style></head><body><main>
 <h1>AI Contribution</h1>
-<div class="sub">Commits authored by you, classified by their <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line · ${
+<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. · ${
     esc(scope)
   } · generated ${gen}</div>
 <div class="kpis">
@@ -346,26 +346,26 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
   }</div><div class="kl">commits across ${total.repos} repos</div></div>
 <div class="card"><div class="k">${
     fixed(total.ai_pct, 0)
-  }%</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)}; ${
+  }%</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)} commits; ${
     group(total.inferred)
   } inferred from session logs)</div></div>
 <div class="card"><div class="k">${
     fixed(total.ai_lines_pct, 0)
-  }%</div><div class="kl">AI-assisted, by lines changed (${group(total.lines)})</div></div>
+  }%</div><div class="kl">AI-assisted, by lines changed (${group(total.lines)} lines)</div></div>
 <div class="card"><div class="k">${esc(topH[0])}</div><div class="kl">top harness · ${
     pc(topH[1], total.ai_commits)
-  } of AI commits</div></div>
+  } of AI-assisted commits</div></div>
 </div>
 <div class="card full"><h2>Commits per month by model family</h2><div class="chart">${
     cols.join("")
   }</div><div class="legend">${legend}</div></div>
 ${harnessCards(total, keys)}
-<div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
+<div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div>
 <div class="note" style="margin-top:12px"><p><b>How to read it.</b></p><p>AI by commits is how often you delegate. AI by lines is how much of the changed code flows through agents.
 </p><p>An unattributed commit has no co-author line and no surviving log match. It is one of three things: your own hand edit, an agent whose log expired, or a harness that never wrote the line. Claude Code keeps logs about 30 days. Your prompts to agents never appear in git.
 </p><p>When AI lines run above AI commits and unattributed shrinks, agents are building and you're steering. Compare month to month. The lifetime totals above can't show a trend.</p></div></div>
-<div class="card full"><h2>Family share: commits vs lines changed</h2>
+<div class="card full"><h2>Model family share: commits vs lines changed</h2>
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${
     stack(total.lines_by_family, total.lines)
@@ -384,13 +384,10 @@ ${harnessCards(total, keys)}
     )
   }</div>
 </div>
-<div class="card full"><h2>By repo</h2><div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI (commits)</th><th class="n">AI (lines)</th><th>Top harness</th><th>Mix</th></tr></thead>
+<div class="card full"><h2>By repo</h2><div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
 <tbody>${repoRows.join("")}</tbody></table></div></div>
-<div class="note">How to read: an AI-assisted commit has an AI co-author line; it doesn't mean the AI wrote every line. The first co-author line is the primary.
-Lines changed = added + deleted, excluding lockfiles, binaries and any file changing more than ${
+<div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
-  } lines in one commit (generated or data).
-"Inferred" commits had a missing or "unknown" label; their harness and model come from the session log that created them (git's "[branch sha] subject" output in Claude Code / Codex / pi logs; refresh with <code>git ai-stats --build-index</code>).
-"Unknown" means no label and no log evidence. It shrinks as new commits follow the convention. Regenerate: <code>git ai-stats --scan ~/projects --html FILE</code>.</div>
+  } lines in one commit (generated files or data).</p><p>Inferred commits had a missing or unknown label. Their harness and model come from the agent's own session logs. The index rebuilds on every run.</p><p>Unknown means no label and no log evidence. It shrinks as new commits follow the convention. See the note under Month by month for unattributed commits.</p></div>
 </main></body></html>`;
 }

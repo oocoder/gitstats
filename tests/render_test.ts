@@ -38,6 +38,7 @@ Deno.test("title, KPIs and scope escaping", () => {
   assertStringIncludes(html, '<div class="kl">commits across 2 repos</div>');
   assertStringIncludes(html, '<div class="k">50%</div>');
   assertStringIncludes(html, "scope&#x27;x");
+  assertStringIncludes(html, "by lines changed (1,000 lines)");
 });
 
 Deno.test("legend classes", () => {
@@ -46,19 +47,21 @@ Deno.test("legend classes", () => {
 });
 
 Deno.test("month chart column", () => {
-  assertStringIncludes(html, 'title="2026-12: 10 commits, 50% AI"');
+  assertStringIncludes(html, 'title="2026-12: 10 commits, 50% AI-assisted"');
   assertStringIncludes(
     html,
     '<div class="clab">26/12</div><div class="cpct">50%</div>',
   );
+  assertStringIncludes(html, "AI by commits");
+  assertStringIncludes(html, "2026-12 · Anthropic: 5 commits");
   assertStringIncludes(html, "<td>Dec 2026</td>");
   assertEq(html.split('<div class="col">').length - 1, 6);
 });
 
-Deno.test("chart window anchors to the data; empty months read as a dash", () => {
+Deno.test("chart window anchors to the data; empty months read as n/a", () => {
   // Fixture has data only in 2026-12: the window must start near the data,
   // not 18 months back, and zero months must not claim "0% AI".
-  assertStringIncludes(html, '<div class="cpct">\u2014</div>');
+  assertStringIncludes(html, '<div class="cpct">n/a</div>');
   assertStringIncludes(html, 'title="2026-07: no commits"');
   assertStringIncludes(html, 'title="2026-11: no commits"');
 });
@@ -110,7 +113,7 @@ Deno.test("harness legend counts are all-time, matching the By harness bars", ()
 Deno.test("singular commit wording", () => {
   const t1: Totals = { ...mk(1, 1), repos: 1 };
   const h1 = renderHtml(t1, { plain: mk(1, 1) }, "s");
-  assertStringIncludes(h1, 'title="2026-12: 1 commit, 100% AI"');
+  assertStringIncludes(h1, 'title="2026-12: 1 commit, 100% AI-assisted"');
   assertStringIncludes(h1, "2026-12: 1 commit");
   assertStringIncludes(h1, "2026-12 · Claude: 1 commit (100%)");
 });
@@ -132,12 +135,13 @@ Deno.test("heatmap rows, toggle, shared popover", () => {
   assertStringIncludes(html, 'class="hc b2"');
   assertStringIncludes(html, 'class="hc b0"');
   assertStringIncludes(html, '<input type="checkbox" id="hshare">');
-  assertStringIncludes(html, "counts / share");
+  assertStringIncludes(html, "Show as share of month");
   assertStringIncludes(html, '<div id="htip" popover="manual"');
   assertStringIncludes(html, "prefers-reduced-motion:no-preference");
 });
 
 Deno.test("unattributed wording in notes and headers", () => {
+  assertStringIncludes(html, "AI by lines");
   assertStringIncludes(html, "no co-author line and no surviving log match");
   assertStringIncludes(html, "It is one of three things");
   assertStringIncludes(html, "agents are building and you're steering");
