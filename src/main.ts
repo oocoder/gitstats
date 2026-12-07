@@ -36,7 +36,7 @@ export function parseCli(argv: readonly string[]): CliArgs | { error: string } {
   return { dir: dir ?? DEFAULT_DIR, help: false, version: false };
 }
 
-export const HELP = `gitstats ${VERSION} (deno)
+export const HELP = `gitstats ${VERSION}
 
 Usage:
   gitstats [DIR]        generate the AI-contribution dashboard and open it
@@ -104,7 +104,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     return 0;
   }
   if (parsed.version) {
-    io.out(`gitstats ${VERSION} (deno)`);
+    io.out(`gitstats ${VERSION}`);
     return 0;
   }
   // Validate before any work: a missing scan dir otherwise silently writes an empty dashboard.

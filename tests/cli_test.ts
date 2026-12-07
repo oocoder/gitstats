@@ -80,7 +80,7 @@ Deno.test("run: --help exits 0 on stdout", async () => {
 Deno.test("run: --version prints the version line", async () => {
   const { io, lines } = capture();
   assertEquals(await run(["--version"], io), 0);
-  assertEquals(lines[0], `gitstats ${VERSION} (deno)`);
+  assertEquals(lines[0], `gitstats ${VERSION}`);
 });
 
 Deno.test("run: usage error goes to stderr with exit 2", async () => {
