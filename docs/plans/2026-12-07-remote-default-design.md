@@ -70,12 +70,11 @@ dashboard, incrementally: a few minutes once, seconds after.
 ## Decisions (the owner's, as made)
 
 - Remote is the default mode; local is the focused mode for recent work.
-- Coverage: everything the user has committed to (owned, collaborator, org member), minus archived
-  repos. NOTE: claude's review argues archived repos should be INCLUDED (their history is part of
-  the user's story and, with the head-oid skip below, they cost nearly nothing after the first
-  sync). This is flagged to the owner with the approval question; the doc is written with the
-  owner's "skip archived" ruling.
-- Public/private filters: future upgrade, not now.
+- Coverage: every repo the user has access to (owned, collaborator, org member): no archived,
+  private, or public filters. Owner ruling: all repos now, YAGNI; archived repos are included
+  because their history is part of the user's story and, with the head-oid skip below, they cost
+  nearly nothing after the first sync.
+- Public/private/archive filters: future upgrade, not now.
 - Auth ordering: `gh auth token` first, `GITHUB_TOKEN` fallback, friendly error naming both.
 
 ## My calls (not owner-ratified; flagged for the approval read)
