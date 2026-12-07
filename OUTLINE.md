@@ -39,6 +39,8 @@ the `ai` subcommands and the older command names.
 
 Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard) and
 `$TMPDIR/gitstats/session-index.json` (log index). Both ephemeral: the OS purges tmp.
+While it works it prints progress lines to stdout (index build, repo count, per-repo i/N);
+the last line is `wrote <path>`.
 
 ## 2. The convention it measures
 
@@ -71,13 +73,16 @@ line counts.
 
 ## 4. Dashboard and known gaps
 
-KPIs; commits per month by model family; **harness usage per month** (stacked columns by harness
+KPIs; a **share card** (hero percentage, scale line, top harness, three-segment bar;
+Copy image hands a PNG to the clipboard, Download PNG is the fallback, feedback lives in a
+status region); commits per month by model family; **harness usage per month** (stacked columns by harness
 with a counts/share toggle, hover-isolate legend, keyboard tooltips, and a compact harness x month
 heatmap); a month-by-month table; family share by commits vs lines; by harness; top models; by repo.
 
 Gaps: DSF/FCP resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their
 own settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent
-was involved, not that it wrote every line.
+was involved, not that it wrote every line; on a `file://` page Firefox blocks clipboard image
+writes, so Copy image downloads the PNG instead.
 
 ## 5. Developer map
 
@@ -117,9 +122,10 @@ flowchart LR
 
 ## Status
 
-- v0.4.0 (tagged): one command (`gitstats [DIR]`); MIT licensed; ready to publish, visibility flip
-  pending on github.com/oocoder/gitstats.
-- 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
+- v0.4.0 tagged; main is past it (scan progress lines, dashboard share card), unreleased. MIT
+  licensed; ready to publish, visibility flip still pending on github.com/oocoder/gitstats.
+- 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap, plus a
+  share card (copy as PNG, download fallback).
 
 ## Open items
 
@@ -135,6 +141,8 @@ flowchart LR
   them is a code change beyond copy.
 - Design-review batch 2 (palette/CVD, light-theme heatmap low tiers) and batch 3 (a11y: tab stops,
   aria names, tooltip scroll/Escape) remain open from the review round.
+- Share-card pixels: tests cover the card's data and markup; the canvas drawing itself runs only in
+  a real browser.
 
 ## Pointers
 

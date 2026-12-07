@@ -66,14 +66,16 @@ gitstats --help
 gitstats --version
 ```
 
-One command does everything: it rebuilds the session-log index, scans every git repo under `DIR`,
-writes the dashboard to `$TMPDIR/gitstats/ai-contribution.html`, and opens it. Output is ephemeral:
-the OS purges tmp directories. Usage errors go to stderr with exit code 2; a missing `DIR` fails
-fast with a hint instead of writing an empty dashboard.
+One command does everything: it rebuilds the session-log index, scans every git repo under
+`DIR`, writes the dashboard to `$TMPDIR/gitstats/ai-contribution.html`, and opens it. While it
+works it says what it's doing: the index build, the repo count, each repo as it's read. Output is
+ephemeral: the OS purges tmp directories. Usage errors go to stderr with exit code 2; a missing
+`DIR` fails fast with a hint instead of writing an empty dashboard.
 
 The dashboard shows:
 
 - Headline KPIs for AI-assisted work.
+- A share card: a copyable PNG summary for a chat or feed, with a download fallback.
 - Commits per month, stacked by model family.
 - Harness usage per month, with a counts/share toggle and a harness by month heatmap.
 - A month-by-month table.
