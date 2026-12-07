@@ -95,6 +95,86 @@ function stack(d: Record<string, number>, denom: number): string {
   return `<div class="stack">${segs}</div>`;
 }
 
+export interface ShareSegment {
+  label: string;
+  pct: string;
+  width: number;
+  color: string;
+}
+
+/** Everything the share card draws, as plain data. */
+export interface ShareCard {
+  brand: string;
+  hero: string;
+  heroLabel: string;
+  scale: string;
+  topLine: string;
+  linesLine: string;
+  segments: ShareSegment[];
+  footer: string;
+  alt: string;
+}
+
+const harnessColor = (key: string): string => key === "unknown" ? "--unknown" : `--h-${key}`;
+
+/** "Dec 2026", "Mar to Dec 2026" or "Mar 2025 to Dec 2026". */
+function monthRange(keys: string[], generatedAt: Date): string {
+  const name = (k: string): string => MONTHS[Number(k.slice(5, 7)) - 1] ?? k;
+  const sorted = [...keys].sort();
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  if (!first || !last) return `${MONTHS[generatedAt.getMonth()]} ${generatedAt.getFullYear()}`;
+  if (first === last) return `${name(first)} ${first.slice(0, 4)}`;
+  if (first.slice(0, 4) === last.slice(0, 4)) {
+    return `${name(first)} to ${name(last)} ${last.slice(0, 4)}`;
+  }
+  return `${name(first)} ${first.slice(0, 4)} to ${name(last)} ${last.slice(0, 4)}`;
+}
+
+/** Pure data behind the share card (no DOM). The scope is not drawn; the card stays generic. */
+export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
+  const commits = total.commits;
+  const pctOf = Number.isFinite(total.ai_pct) ? total.ai_pct : 0;
+  const hero = commits > 0 ? `${fixed(pctOf, 0)}%` : "0%";
+  const heroLabel = "AI-assisted, by commits";
+  // A weak scale line undermines the hero: show repos only when both numbers carry weight.
+  const weak = commits < 10 || total.repos < 2;
+  const scale = `${group(commits)} commit${s(commits)}` +
+    (weak ? "" : ` · ${group(total.repos)} repos`);
+  const ranked = Object.entries(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
+  const topLine = ranked.length && total.ai_commits > 0
+    ? `Top harness: ${ranked[0][0]}`
+    : "No AI-assisted commits yet";
+  const linesPct = Number.isFinite(total.ai_lines_pct) ? total.ai_lines_pct : 0;
+  const linesLine = total.lines > 0
+    ? `${group(total.lines)} line${s(total.lines)} changed, ${fixed(linesPct, 0)}% AI-assisted`
+    : "0 lines changed";
+  const segments: ShareSegment[] = [];
+  if (commits > 0) {
+    const add = (label: string, v: number, color: string): void => {
+      if (v > 0) {
+        segments.push({ label, pct: pc(v, commits), width: 100 * v / commits, color });
+      }
+    };
+    const [a, b] = ranked;
+    if (a) add(a[0], a[1], harnessColor(hKey(a[0])));
+    if (b) add(b[0], b[1], harnessColor(hKey(b[0])));
+    add("Other", Math.max(0, total.ai_commits - (a?.[1] ?? 0) - (b?.[1] ?? 0)), "--unknown");
+  }
+  const alt = `Share card. ${hero} ${heroLabel}. ${scale}. ${topLine}. ${linesLine}.`;
+  return {
+    brand: "GITSTATS",
+    hero,
+    heroLabel,
+    scale,
+    topLine,
+    linesLine,
+    segments,
+    footer: `${monthRange(Object.keys(total.month_detail), generatedAt)} · gitstats`,
+    alt,
+  };
+}
+
 const UNATTR = "Unattributed";
 /** Harness -> CSS token (data-h value and --h-* var). Unlisted names get "x". */
 const HKEY: Record<string, string> = {
@@ -184,6 +264,26 @@ const off=()=>{if(t.matches(":popover-open"))t.hidePopover()};
 document.addEventListener("pointerover",e=>s(e)?on(e):off());document.addEventListener("focusin",e=>s(e)?on(e):off());
 document.addEventListener("focusout",off)})()</script>`;
 }
+
+/** Inline script: draws the summary image and copies or downloads it. */
+const SHARE_SCRIPT = String
+  .raw`(()=>{const d=document,b=d.getElementById("sharebtn"),m=d.getElementById("sharemsg"),j=d.getElementById("sharedata");if(!b||!m||!j)return;let D;try{D=JSON.parse(j.textContent)}catch{return}
+const W=1200,H=630,S=2,M=60,CW=W-2*M;
+const draw=()=>{const cs=getComputedStyle(d.documentElement),v=n=>cs.getPropertyValue(n).trim()||cs.color,fam=getComputedStyle(d.body).fontFamily;
+const cv=d.createElement("canvas");cv.width=W*S;cv.height=H*S;const x=cv.getContext("2d");if(!x)throw new Error("canvas");x.scale(S,S);x.textBaseline="alphabetic";
+const rr=(a,b,w,h,q)=>{x.beginPath();x.moveTo(a+q,b);x.arcTo(a+w,b,a+w,b+h,q);x.arcTo(a+w,b+h,a,b+h,q);x.arcTo(a,b+h,a,b,q);x.arcTo(a,b,a+w,b,q);x.closePath()};
+const put=(t,px,y,sp)=>{t.split(/(\d+)/).forEach(p=>{if(!p)return;if(/^\d+$/.test(p)){const w=Math.max(...[..."0123456789"].map(g=>x.measureText(g).width));for(const g of p){x.fillText(g,px+(w-x.measureText(g).width)/2,y);px+=w}}else if(sp){for(const g of p){x.fillText(g,px,y);px+=x.measureText(g).width+sp}}else{x.fillText(p,px,y);px+=x.measureText(p).width}});return px};
+x.fillStyle=v("--card");x.fillRect(0,0,W,H);x.fillStyle=v("--mute");x.font="600 14px "+fam;put(D.brand,M,52,3);
+x.fillStyle=v("--ink");x.font="700 130px "+fam;const hb=52+64+x.measureText("0").actualBoundingBoxAscent;put(D.hero,M,hb);
+x.font="400 23px "+fam;const lb=hb+32+x.measureText("A").actualBoundingBoxAscent;put(D.heroLabel,M,lb);
+x.fillStyle=v("--mute");x.font="400 20px "+fam;let y=lb+52;[D.scale,D.topLine,D.linesLine].forEach(t=>{put(t,M,y);y+=36});
+const by=y-36+40,BH=12;x.fillStyle=v("--track");rr(M,by,CW,BH,BH/2);x.fill();x.save();rr(M,by,CW,BH,BH/2);x.clip();let px=M;D.segments.forEach(g=>{const w=CW*g.width/100;x.fillStyle=v(g.color);x.fillRect(px,by,w,BH);px+=w});x.restore();
+x.font="400 14px "+fam;let lx=M;const ly=by+BH+26;D.segments.forEach((g,i)=>{if(i){x.fillStyle=v("--mute");lx=put(" · ",lx,ly)}x.fillStyle=v(g.color);rr(lx,ly-10,10,10,2);x.fill();lx+=16;x.fillStyle=v("--mute");lx=put(g.label+" "+g.pct,lx,ly)});
+x.font="400 13px "+fam;x.fillStyle=v("--mute");put(D.footer,M,H-40);return cv};
+b.hidden=false;let tm;const say=t=>{m.textContent=t;clearTimeout(tm);tm=setTimeout(()=>{m.textContent=""},6000)};
+const OK="Summary image copied. Paste it anywhere.",DL="Could not copy here, so I downloaded ai-contribution.png instead.",NO="Could not copy or download. Try again, or take a screenshot.";
+const dl=blob=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download="ai-contribution.png";d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
+b.addEventListener("click",()=>{let c;try{c=draw()}catch{say(NO);return}const png=new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error("toBlob")),"image/png"));const fall=()=>png.then(x=>{dl(x);say(DL)},()=>say(NO));let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}catch{w=Promise.reject()}w.then(()=>say(OK),fall)})})()`;
 
 /** Renders the HTML dashboard. Port of Python `render`. */
 export function renderHtml(
@@ -322,7 +422,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
 .tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--openweight)}
 .hchart:has(#hshare:checked) .hseg{height:var(--s)}.hchart:has(#hshare:checked) .hbar{height:100%}
-@media (prefers-reduced-motion:no-preference){.hseg{transition:height .2s ease}.tk::after{transition:left .2s ease}}
+@media (prefers-reduced-motion:no-preference){.hseg{transition:height .2s ease}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}}
 .hchart:has([data-h]:hover) [data-h]{opacity:.25}.hchart:has([data-h]:focus-visible) [data-h]{opacity:.25}
 .hchart:has([data-h=claude]:is(:hover,:focus-visible)) [data-h=claude],.hchart:has([data-h=codex]:is(:hover,:focus-visible)) [data-h=codex],.hchart:has([data-h=ollamapi]:is(:hover,:focus-visible)) [data-h=ollamapi],.hchart:has([data-h=pi]:is(:hover,:focus-visible)) [data-h=pi],.hchart:has([data-h=cursor]:is(:hover,:focus-visible)) [data-h=cursor],.hchart:has([data-h=dsf]:is(:hover,:focus-visible)) [data-h=dsf],.hchart:has([data-h=pensi]:is(:hover,:focus-visible)) [data-h=pensi],.hchart:has([data-h=unknown]:is(:hover,:focus-visible)) [data-h=unknown],.hchart:has([data-h=unattr]:is(:hover,:focus-visible)) [data-h=unattr],.hchart:has([data-h=x]:is(:hover,:focus-visible)) [data-h=x]{opacity:1}
 .hseg:hover,.hseg:focus-visible{background:color-mix(in oklch,var(--hc) 80%,var(--ink))}
@@ -335,11 +435,18 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .hless{display:flex;gap:3px;align-items:center;justify-content:flex-end;font-size:11px;color:var(--mute);margin-top:6px}.hless .hc{width:14px;min-height:0;aspect-ratio:1}
 .hless .hc{--hc:var(--mute)}
 #htip{position:fixed;inset:auto;margin:0;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:4px 8px;border-radius:6px;font-size:12px;pointer-events:none;white-space:nowrap}
+
+.mast{position:relative}.mast h1{padding-right:36px}
+.sharebtn{position:absolute;top:0;right:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
+.sharebtn[hidden]{display:none}.mast:hover .sharebtn,.sharebtn:focus-visible{opacity:1;pointer-events:auto}.mast:hover .sharebtn{transition-delay:.15s}.sharebtn:hover{color:var(--ink);border-color:var(--mute)}.sharebtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s}.sharebtn:focus-visible{outline:2px solid var(--openweight);outline-offset:1px}.sharebtn svg{width:16px;height:16px;display:block}
+.sharemsg{position:absolute;top:34px;right:0;max-width:min(320px,100%);font-size:12px;line-height:1.45;color:var(--ink)}.sharemsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 </style></head><body><main>
-<h1>AI Contribution</h1>
+<header class="mast"><h1>AI Contribution</h1>
+<button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button>
+<div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
 <div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. · ${
     esc(scope)
-  } · generated ${gen}</div>
+  } · generated ${gen}</div></header>
 <div class="kpis">
 <div class="card"><div class="k">${
     group(total.commits)
@@ -389,5 +496,7 @@ ${harnessCards(total, keys)}
 <div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
   } lines in one commit (generated files or data).</p><p>Inferred commits had a missing or unknown label. Their harness and model come from the agent's own session logs. The index rebuilds on every run.</p><p>Unknown means no label and no log evidence. It shrinks as new commits follow the convention. See the note under Month by month for unattributed commits.</p></div>
-</main></body></html>`;
+</main><script type="application/json" id="sharedata">${
+    JSON.stringify(shareCardData(total, now)).replaceAll("<", "\\u003c")
+  }</script><script>${SHARE_SCRIPT}</script></body></html>`;
 }

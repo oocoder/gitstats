@@ -1,5 +1,5 @@
-import { assert, assertStringIncludes } from "jsr:@std/assert@^1";
-import { renderHtml } from "../src/render.ts";
+import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
+import { renderHtml, shareCardData } from "../src/render.ts";
 import type { Summary, Totals } from "../src/types.ts";
 
 const mk = (commits: number, ai: number): Summary => ({
@@ -151,3 +151,87 @@ Deno.test("unattributed wording in notes and headers", () => {
 function assertEq(a: number, b: number): void {
   assert(a === b, `${a} !== ${b}`);
 }
+
+const when = new Date(2026, 11, 6);
+const big: Totals = {
+  ...mk(1234, 760),
+  repos: 7,
+  ai_pct: 61.6,
+  lines: 98765,
+  ai_lines_pct: 41.2,
+  by_harness: { Claude: 500, Codex: 180, Cursor: 50, PI: 30 },
+  month_detail: {
+    "2026-03": { commits: 1, ai: 0, lines: 1, ai_lines: 0, harness: {} },
+    "2026-12": { commits: 2, ai: 1, lines: 1, ai_lines: 0, harness: {} },
+  },
+};
+
+Deno.test("shareCardData: hero, scale and lines numbers", () => {
+  const c = shareCardData(big, when);
+  assertEquals(c.hero, "62%");
+  assertEquals(c.heroLabel, "AI-assisted, by commits");
+  assertEquals(c.scale, "1,234 commits · 7 repos");
+  assertEquals(c.topLine, "Top harness: Claude");
+  assertEquals(c.linesLine, "98,765 lines changed, 41% AI-assisted");
+  assertEquals(c.brand, "GITSTATS");
+  assertEquals(c.footer, "Mar to Dec 2026 · gitstats");
+  assert(!c.footer.includes("repos"));
+});
+
+Deno.test("shareCardData: bar is capped at three segments with Other", () => {
+  const c = shareCardData(big, when);
+  assertEquals(c.segments.map((g) => g.label), ["Claude", "Codex", "Other"]);
+  assertEquals(c.segments.map((g) => g.pct), ["41%", "15%", "6%"]);
+  assertEquals(c.segments[0].color, "--h-claude");
+  const one = shareCardData({ ...big, by_harness: { Claude: 760 } }, when);
+  assertEquals(one.segments.map((g) => g.label), ["Claude"]);
+});
+
+Deno.test("shareCardData: weak scale line drops the repos count", () => {
+  assertEquals(shareCardData({ ...big, repos: 1 }, when).scale, "1,234 commits");
+  assertEquals(shareCardData({ ...mk(5, 2), repos: 4 }, when).scale, "5 commits");
+  assertEquals(shareCardData({ ...mk(1, 1), repos: 1 }, when).scale, "1 commit");
+});
+
+Deno.test("shareCardData: zero commits never shows NaN or n/a", () => {
+  const z: Totals = {
+    ...mk(0, 0),
+    repos: 0,
+    ai_pct: NaN,
+    lines: 0,
+    ai_lines_pct: NaN,
+    by_harness: {},
+    month_detail: {},
+  };
+  const c = shareCardData(z, when);
+  assertEquals(c.hero, "0%");
+  assertEquals(c.scale, "0 commits");
+  assertEquals(c.linesLine, "0 lines changed");
+  assertEquals(c.segments.length, 0);
+  assertEquals(c.footer, "Dec 2026 · gitstats");
+  assert(!/NaN|n\/a|undefined/.test(JSON.stringify(c)));
+});
+
+Deno.test("header copy button and status region markup", () => {
+  assert(html.indexOf("<h1>") < html.indexOf('id="sharebtn"'));
+  assert(html.indexOf('id="sharebtn"') < html.indexOf('<div class="sub">'));
+  assertStringIncludes(html, 'class="sharebtn" hidden');
+  assertStringIncludes(html, 'role="status" aria-live="polite"');
+  assertStringIncludes(html, "<h1>AI Contribution</h1>");
+  assertStringIncludes(html, "Your commits, grouped by the");
+  assert(!html.includes('<section class="card full share"'));
+});
+
+Deno.test("share data blob escapes less-than in harness names", () => {
+  assertStringIncludes(html, 'id="sharedata"');
+  const evil = renderHtml({ ...total, by_harness: { "<b>": 5 } }, {}, "s");
+  assertStringIncludes(evil, "Top harness: \\u003cb>");
+  assert(!evil.includes("Top harness: <b>"));
+});
+
+Deno.test("share script writes a Promise-backed ClipboardItem", () => {
+  assertStringIncludes(html, 'new ClipboardItem({"image/png":png})');
+  assertStringIncludes(html, "navigator.clipboard.write([new ClipboardItem");
+  assertStringIncludes(html, "W*S");
+  assertStringIncludes(html, "getComputedStyle(d.documentElement)");
+});
