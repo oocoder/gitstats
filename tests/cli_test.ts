@@ -9,21 +9,36 @@ const ok = (r: ReturnType<typeof parseCli>): r is
 const capture = (): {
   io: CliIo;
   lines: string[];
+  progress: string[];
+  events: string[];
   errs: string[];
   opened: string[];
   readonly indexed: number;
 } => {
-  const lines: string[] = [], errs: string[] = [], opened: string[] = [];
+  const lines: string[] = [],
+    progress: string[] = [],
+    events: string[] = [],
+    errs: string[] = [],
+    opened: string[] = [];
   const state = { indexed: 0 };
   return {
     io: {
-      out: (t) => lines.push(t),
+      out: (t) => {
+        lines.push(t);
+        events.push(t);
+      },
+      progress: (t) => {
+        progress.push(t);
+        events.push(t);
+      },
       err: (t) => errs.push(t),
       open: (f) => opened.push(f),
       buildIndex: () => state.indexed++,
       authorRegex: () => Promise.resolve(".*"),
     },
     lines,
+    progress,
+    events,
     errs,
     opened,
     get indexed() {
@@ -106,11 +121,17 @@ Deno.test("run: dashboard from a fixture repo — write, no real open", async ()
 
   const out = `${root}/dashboard.html`;
   const c = capture();
-  const { io, lines, opened } = c;
+  const { io, lines, progress, events, opened } = c;
   Object.defineProperty(io, "dashboardFile", { value: out });
   assertEquals(await run([root], io), 0);
   assertEquals(c.indexed, 1);
+  assertEquals(progress, [
+    "I'm building the session log index. This can take a little while.",
+    `Found 1 repo under ${root}. Reading your commit history.`,
+    `Reading fixture (1/1).`,
+  ]);
   assertEquals(lines[0], `wrote ${out}`);
+  assertEquals(events, [...progress, `wrote ${out}`]);
   assertEquals(opened, [out]);
   const html = Deno.readTextFileSync(out);
   assertStringIncludes(html, "AI Contribution");
@@ -119,5 +140,18 @@ Deno.test("run: dashboard from a fixture repo — write, no real open", async ()
   assertStringIncludes(html, "Claude");
   // A repo with no matching commits contributes no row.
   assertStringIncludes(html, "fixture");
+  Deno.removeSync(root, { recursive: true });
+});
+
+Deno.test("run: progress reports an empty repo list", async () => {
+  const root = Deno.makeTempDirSync();
+  const c = capture();
+  const { io, progress } = c;
+  Object.defineProperty(io, "dashboardFile", { value: `${root}/dashboard.html` });
+  assertEquals(await run([root], io), 0);
+  assertEquals(progress, [
+    "I'm building the session log index. This can take a little while.",
+    `Found 0 repos under ${root}.`,
+  ]);
   Deno.removeSync(root, { recursive: true });
 });
