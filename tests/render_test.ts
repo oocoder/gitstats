@@ -60,10 +60,36 @@ Deno.test("month chart column", () => {
 
 Deno.test("chart window anchors to the data; empty months read as n/a", () => {
   // Fixture has data only in 2026-12: the window must start near the data,
-  // not 18 months back, and zero months must not claim "0% AI".
+  // with minimum-width padding, and zero months must not claim "0% AI".
   assertStringIncludes(html, '<div class="cpct">n/a</div>');
   assertStringIncludes(html, 'title="2026-07: no commits"');
   assertStringIncludes(html, 'title="2026-11: no commits"');
+});
+
+Deno.test("chart window is capped at 12 columns", () => {
+  const byMonth: Record<string, Record<string, number>> = {};
+  const monthDetail: Totals["month_detail"] = {};
+  for (let offset = 19; offset >= 0; offset--) {
+    const monthIndex = 11 - offset;
+    const year = 2026 + Math.floor(monthIndex / 12);
+    const month = ((monthIndex % 12) + 12) % 12 + 1;
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    byMonth[key] = { Anthropic: 1 };
+    monthDetail[key] = {
+      commits: 1,
+      ai: 1,
+      lines: 1,
+      ai_lines: 1,
+      harness: { Claude: 1 },
+    };
+  }
+  const t: Totals = { ...total, by_month: byMonth, month_detail: monthDetail };
+  const h = renderHtml(t, {}, "scope");
+  assertEq(h.split('<div class="col">').length - 1, 12);
+  assertEq(h.split('<div class="hcol">').length - 1, 12);
+  assertStringIncludes(h, '<div class="clab">26/12</div>');
+  assertStringIncludes(h, '<div class="clab">26/01</div>');
+  assert(!h.includes('<div class="clab">25/12</div>'));
 });
 
 Deno.test("month chart pct uses month_detail, not the by_month family sum", () => {
