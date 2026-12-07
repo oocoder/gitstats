@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "jsr:@std/assert@^1";
 import { basename } from "jsr:@std/path@^1";
 import { CliIo, EXIT_USAGE, HELP, parseCli, run, VERSION } from "../src/main.ts";
 
@@ -80,7 +80,11 @@ Deno.test("run: --help exits 0 on stdout", async () => {
 Deno.test("run: --version prints the version line", async () => {
   const { io, lines } = capture();
   assertEquals(await run(["--version"], io), 0);
-  assertEquals(lines[0], `gitstats ${VERSION}`);
+  // The commit tag shows up only when the source is a git checkout.
+  assertMatch(
+    lines[0],
+    new RegExp(`^gitstats ${VERSION.replace(/\./g, "\\.")}( \\([0-9a-f]{9}\\))?$`),
+  );
 });
 
 Deno.test("run: usage error goes to stderr with exit 2", async () => {

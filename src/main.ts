@@ -1,5 +1,5 @@
 /** gitstats: one command — scan git repos, write the AI-contribution dashboard, open it. */
-import { basename, dirname, resolve } from "jsr:@std/path@^1";
+import { basename, dirname, fromFileUrl, resolve } from "jsr:@std/path@^1";
 import { tmpdir } from "node:os";
 import { buildSessionIndex, INDEX_PATH, loadSessionIndex } from "./index.ts";
 import { defaultAuthorRegex, findRepos, repoCommits } from "./git.ts";
@@ -8,6 +8,32 @@ import { renderHtml } from "./render.ts";
 import type { CommitRow, Summary, Totals } from "./types.ts";
 
 export const VERSION = "0.4.0";
+
+/** Short hash of the checkout the script runs from, so a version report names
+ * the exact build. Reads .git directly, no git binary needed. Empty when the
+ * source is not a checkout, so nothing here can fail a run. */
+function shortCommit(): string {
+  try {
+    let gitDir = resolve(dirname(fromFileUrl(import.meta.url)), "..", ".git");
+    try {
+      if (Deno.statSync(gitDir).isFile) {
+        // Worktree: .git is a file pointing at the real git dir.
+        gitDir = Deno.readTextFileSync(gitDir).trim().replace(/^gitdir:\s*/, "");
+      }
+    } catch {
+      return "";
+    }
+    let head = Deno.readTextFileSync(`${gitDir}/HEAD`).trim();
+    if (head.startsWith("ref: ")) {
+      head = Deno.readTextFileSync(`${gitDir}/${head.slice(5).trim()}`).trim();
+    }
+    return /^[0-9a-f]{9,40}$/.test(head) ? head.slice(0, 9) : "";
+  } catch {
+    return "";
+  }
+}
+const COMMIT = shortCommit();
+export const VERSION_TAG = COMMIT ? ` (${COMMIT})` : "";
 /** Usage errors exit 2; runtime failures exit 1. */
 export const EXIT_USAGE = 2;
 const DEFAULT_DIR = `${Deno.env.get("HOME") ?? ""}/projects`;
@@ -36,7 +62,10 @@ export function parseCli(argv: readonly string[]): CliArgs | { error: string } {
   return { dir: dir ?? DEFAULT_DIR, help: false, version: false };
 }
 
-export const HELP = `gitstats ${VERSION}
+export const HELP = `gitstats ${VERSION}${VERSION_TAG}
+
+gitstats scans your git history and draws a one-file dashboard of
+AI-assisted work.
 
 Usage:
   gitstats [DIR]        generate the AI-contribution dashboard and open it
@@ -44,11 +73,11 @@ Usage:
 DIR defaults to ~/projects; every git repo under it (depth 3) is scanned.
 The dashboard lands in ${DEFAULT_DASHBOARD} (ephemeral: the OS purges tmp).
 
-Counts commits whose author email matches ~/.config/gitstats/authors.txt
-(GITSTATS_AUTHORS overrides the path), classifies each by its
-Co-Authored-By: <harness> (<model>) <vendor address> trailer line, infers
-missing labels from Claude Code / Codex / pi session logs, and writes a
-self-contained HTML file. Nothing is uploaded.
+How it counts
+  A commit counts when its author email matches ~/.config/gitstats/authors.txt
+  (GITSTATS_AUTHORS overrides the path). Its Co-Authored-By: <harness>
+  (<model>) trailer line names the harness and the model. Missing labels are
+  inferred from Claude Code, Codex and pi session logs. Nothing is uploaded.
 
   -h, --help        show this help
   -V, --version     show version`;
@@ -104,7 +133,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     return 0;
   }
   if (parsed.version) {
-    io.out(`gitstats ${VERSION}`);
+    io.out(`gitstats ${VERSION}${VERSION_TAG}`);
     return 0;
   }
   // Validate before any work: a missing scan dir otherwise silently writes an empty dashboard.
