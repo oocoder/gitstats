@@ -1,4 +1,4 @@
-import { assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
+import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
 import { basename } from "jsr:@std/path@^1";
 import { CliIo, EXIT_USAGE, HELP, parseCli, run, VERSION } from "../src/main.ts";
 
@@ -138,6 +138,8 @@ Deno.test("run: dashboard from a fixture repo — write, no real open", async ()
   assertStringIncludes(html, "Harness usage per month");
   assertStringIncludes(html, basename(repo));
   assertStringIncludes(html, "Claude");
+  // The scan scope must never reach the page.
+  assert(!html.includes(root));
   // A repo with no matching commits contributes no row.
   assertStringIncludes(html, "fixture");
   Deno.removeSync(root, { recursive: true });

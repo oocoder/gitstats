@@ -136,7 +136,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   );
   const total: Totals = { ...summarize(rows), repos: Object.keys(per).length };
   await Deno.mkdir(dirname(output), { recursive: true });
-  await Deno.writeTextFile(output, renderHtml(total, per, scope));
+  await Deno.writeTextFile(output, renderHtml(total, per));
   io.out(`wrote ${output}`);
   try {
     io.open?.(output);

@@ -186,9 +186,17 @@ function widgetButton(heading: string, file: string, range: string): string {
   }" data-range="${esc(range)}">${COPY_ICON}</button>`;
 }
 
-/** Heading of a chart card, followed by its copy button. */
-function widgetHead(heading: string, file: string, range: string): string {
-  return `<h2>${heading}</h2>${widgetButton(heading, file, range)}`;
+/** Heading of a chart card. aria-labelledby keeps the copy button's label
+ * out of the heading's accessible name. */
+function widgetHead(heading: string, file: string): string {
+  return `<h2 aria-labelledby="wt-${file}"><span id="wt-${file}">${esc(heading)}</span></h2>`;
+}
+
+/** Header row of a chart card: title on the left, copy button pinned to the
+ * row's far right (revealed on hover). The button is out of flow, so it can
+ * never shift the title, and its containing block is the block-level row. */
+function widgetRow(heading: string, file: string, range: string): string {
+  return `<div class="hh">${widgetHead(heading, file)}${widgetButton(heading, file, range)}</div>`;
 }
 
 /** "2026-01" -> "Jan 2026". */
@@ -281,9 +289,11 @@ function harnessCards(
     }</div>`
   ).join("");
   const heading = "Harness usage per month";
-  return `<div class="card full hchart wcv"><div class="hh"><h2>${heading}</h2><span class="twrap">${
+  return `<div class="card full hchart wcv"><div class="hh">${
+    widgetHead(heading, "harness-by-month")
+  }<label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label>${
     widgetButton(heading, "harness-by-month", monthSpan(keys))
-  }<label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label></span></div>
+  }</div>
 <figure role="img" aria-label="Harness usage per month, stacked columns" class="hfig"><div class="chart hch">${cols}</div></figure>
 <div class="legend">${legend}</div>
 <div class="hmap"><div class="hhead">Commits per harness per month</div>${rows}
@@ -371,7 +381,7 @@ return cv};
 let tm;const say=(btn,t)=>{m.style.left="0px";m.textContent=t;const r=btn.getBoundingClientRect();m.style.left=Math.max(4,r.right-m.offsetWidth)+scrollX+"px";m.style.top=r.bottom+6+scrollY+"px";clearTimeout(tm);tm=setTimeout(()=>{m.textContent=""},6000)};
 const OK="Chart image copied. Paste it anywhere.",NO="Could not copy or download. Try again, or take a screenshot.";
 const dl=(blob,name)=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download=name;d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
-const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
+const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
 const hs=card.querySelector("#hshare"),suf=hs&&hs.checked?" · share of month":"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
 g.fillStyle=tok("--card");g.beginPath();g.roundRect(0,0,fw,fh,12);g.fill();
 const fam=hc.fontFamily,fs=30,ls=q(hc.letterSpacing)*(fs/(q(hc.fontSize)||13));let head=(b.dataset.head||"").trim();if(hc.textTransform==="uppercase")head=head.toUpperCase();const cw=fw-m*2;
@@ -386,11 +396,11 @@ b.addEventListener("click",()=>{let c;try{c=exportCard(card,b)}catch{say(b,NO);r
 const png=new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error("toBlob")),"image/png"));const fall=()=>png.then(x=>{dl(x,name);say(b,"Could not copy here, so I downloaded "+name+" instead.")}).catch(()=>say(b,NO));
 let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}catch{w=Promise.reject()}w.then(()=>say(b,OK),fall)})})})()`;
 
-/** Renders the HTML dashboard. Port of Python `render`. */
+/** Renders the HTML dashboard. Port of Python `render`. The scan scope is
+ * intentionally NOT drawn: the page must not name folders or accounts. */
 export function renderHtml(
   total: Totals,
   per: Record<string, Summary>,
-  scope: string,
 ): string {
   const bm = total.by_month;
   const bmKeys = Object.keys(bm);
@@ -520,7 +530,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .hcol{flex:1 0 30px;display:flex;flex-direction:column;align-items:center;height:100%}.hbar{flex:1;width:70%;display:flex;flex-direction:column-reverse;justify-content:flex-start}
 .hz{display:block;height:2px;width:100%;background:var(--line)}
 .hfig{margin:0}.hch{height:200px}
-.tgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);cursor:pointer}.hh{display:flex;justify-content:space-between;align-items:baseline}
+.tgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);cursor:pointer}.hh{display:flex;justify-content:space-between;align-items:baseline;position:relative;padding-right:38px;margin-bottom:12px}.hh h2{margin:0}
 .tgl input{position:absolute;opacity:0}.tk{width:28px;height:16px;border-radius:8px;background:var(--track);border:1px solid var(--line);position:relative}
 .tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
 .tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--openweight)}
@@ -543,18 +553,15 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .sharebtn{position:absolute;top:0;right:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
 .sharebtn[hidden]{display:none}.mast:hover .sharebtn,.sharebtn:focus-visible{opacity:1;pointer-events:auto}.mast:hover .sharebtn{transition-delay:.15s}.sharebtn:hover{color:var(--ink);border-color:var(--mute)}.sharebtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s}.sharebtn:focus-visible{outline:2px solid var(--openweight);outline-offset:1px}.sharebtn svg{width:16px;height:16px;display:block}
 .sharemsg{position:absolute;top:34px;right:0;max-width:min(320px,100%);font-size:12px;line-height:1.45;color:var(--ink)}.sharemsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
-.wcv{position:relative}.twrap{display:inline-flex;position:relative}
-.wbtn{position:absolute;top:11px;right:18px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
-.twrap .wbtn{top:50%;right:100%;margin:-14px 8px 0 0}
-.wbtn[hidden]{display:none}.wcv:has(>h2:hover,>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}.wbtn:hover{opacity:1;pointer-events:auto;color:var(--ink);border-color:var(--mute)}.wcv .wbtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s;outline:2px solid var(--openweight);outline-offset:1px}.wbtn svg{width:16px;height:16px;display:block}
+.wcv{position:relative}
+.wbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
+.wbtn[hidden]{display:none}.wcv:has(>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}.wbtn:hover{opacity:1;pointer-events:auto;color:var(--ink);border-color:var(--mute)}.wcv .wbtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s;outline:2px solid var(--openweight);outline-offset:1px}.wbtn svg{width:16px;height:16px;display:block}
 #wmsg{position:absolute;left:0;top:0;margin:0;max-width:320px;font-size:12px;line-height:1.45;color:var(--ink)}#wmsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 </style></head><body><main>
 <header class="mast"><h1>AI Contribution</h1>
 <button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
-<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. · ${
-    esc(scope)
-  } · generated ${gen}</div></header>
+<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. Generated ${gen}.</div></header>
 <div class="kpis">
 <div class="card"><div class="k">${
     group(total.commits)
@@ -572,26 +579,28 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
   } of AI-assisted commits</div></div>
 </div>
 <div class="card full wcv">${
-    widgetHead("Commits per month by model family", "family-by-month", winRange)
+    widgetRow("Commits per month by model family", "family-by-month", winRange)
   }<div class="chart">${cols.join("")}</div><div class="legend">${legend}</div></div>
 ${harnessCards(total, keys)}
-<div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
+<div class="card full wcv">${
+    widgetRow("Month by month", "month-by-month", winRange)
+  }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div>
 <div class="note" style="margin-top:12px"><p><b>How to read it.</b></p><p>AI by commits is how often you delegate. AI by lines is how much of the changed code flows through agents.
 </p><p>An unattributed commit has no co-author line and no surviving log match. It is one of three things: your own hand edit, an agent whose log expired, or a harness that never wrote the line. Claude Code keeps logs about 30 days. Your prompts to agents never appear in git.
 </p><p>When AI lines run above AI commits and unattributed shrinks, agents are building and you're steering. Compare month to month. The lifetime totals above can't show a trend.</p></div></div>
 <div class="card full wcv">${
-    widgetHead("Model family share: commits vs lines changed", "family-share", lifeRange)
+    widgetRow("Model family share: commits vs lines changed", "family-share", lifeRange)
   }
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${
     stack(total.lines_by_family, total.lines)
   }</div><div class="legend">${legend}</div></div>
 <div class="grid2">
-<div class="card wcv">${widgetHead("By harness (AI commits)", "by-harness", lifeRange)}${
+<div class="card wcv">${widgetRow("By harness (AI commits)", "by-harness", lifeRange)}${
     bars(total.by_harness, total.ai_commits, 12, "bar", (h) => hKey(h))
   }</div>
-<div class="card wcv">${widgetHead("Top models (AI commits)", "top-models", lifeRange)}${
+<div class="card wcv">${widgetRow("Top models (AI commits)", "top-models", lifeRange)}${
     bars(
       total.by_harness_model,
       total.ai_commits,
@@ -601,7 +610,9 @@ ${harnessCards(total, keys)}
     )
   }</div>
 </div>
-<div class="card full"><h2>By repo</h2><div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
+<div class="card full wcv">${
+    widgetRow("By repo", "by-repo", lifeRange)
+  }<div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
 <tbody>${repoRows.join("")}</tbody></table></div></div>
 <div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)

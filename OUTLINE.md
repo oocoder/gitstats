@@ -78,10 +78,11 @@ with a counts/share toggle, hover-isolate legend, keyboard tooltips, and a compa
 heatmap); a month-by-month table; family share by commits vs lines; by harness; top models; by repo.
 Hover the header: a small copy button appears and puts a summary image on the clipboard (offscreen
 canvas, download fallback, self-clearing status bubble; invisible, and out of the tab order, until
-the page's script runs). The five chart cards carry the same button next to their heading: it traces
-the card's live plot, frames the crop with a fresh title and a slim gitstats footer showing the
-months covered, and copies that as an image. The monthly charts span one year, the same window the
-Month by month table shows.
+the page's script runs). Every widget card (five charts plus the Month by month and By repo tables)
+carries the same button pinned to the right end of its heading row: it traces the card's live
+contents, frames the crop with a fresh title and a slim gitstats footer showing the months covered,
+and copies that as an image. The monthly charts span one year, the same window the Month by month
+table shows. The table exports skip the reading note under Month by month.
 
 Gaps: DSF/FCP resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their
 own settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent

@@ -30,15 +30,15 @@ const total: Totals = { ...mk(10, 5), repos: 2 };
 const html = renderHtml(
   total,
   { "a&b<c": mk(10, 5), plain: mk(2, 1) },
-  "scope'x",
 );
 
-Deno.test("title, KPIs and scope escaping", () => {
+Deno.test("title and KPIs escaping; the page names no folders", () => {
   assertStringIncludes(html, "<title>AI Contribution</title>");
   assertStringIncludes(html, '<div class="kl">commits across 2 repos</div>');
   assertStringIncludes(html, '<div class="k">50%</div>');
-  assertStringIncludes(html, "scope&#x27;x");
   assertStringIncludes(html, "by lines changed (1,000 lines)");
+  // The scan scope must never reach the page.
+  assert(!html.includes("~/"));
 });
 
 Deno.test("legend classes", () => {
@@ -84,7 +84,7 @@ Deno.test("chart window is capped at 12 columns", () => {
     };
   }
   const t: Totals = { ...total, by_month: byMonth, month_detail: monthDetail };
-  const h = renderHtml(t, {}, "scope");
+  const h = renderHtml(t, {});
   assertEq(h.split('<div class="col">').length - 1, 12);
   assertEq(h.split('<div class="hcol">').length - 1, 12);
   assertStringIncludes(h, '<div class="clab">26/12</div>');
@@ -99,7 +99,7 @@ Deno.test("month chart pct uses month_detail, not the by_month family sum", () =
     ...total,
     by_month: { "2026-12": { Anthropic: 5 } },
   };
-  const h = renderHtml(realistic, { plain: mk(2, 1) }, "scope");
+  const h = renderHtml(realistic, { plain: mk(2, 1) });
   assertStringIncludes(h, '<div class="cpct">50%</div>');
   assert(!h.includes('<div class="cpct">100%</div>'));
 });
@@ -110,7 +110,10 @@ Deno.test("repo table escapes names and sorts by commits", () => {
 });
 
 Deno.test("harness card: title, legend counts, columns, data-h", () => {
-  assertStringIncludes(html, "<h2>Harness usage per month</h2>");
+  assertStringIncludes(
+    html,
+    '<div class="hh"><h2 aria-labelledby="wt-harness-by-month"><span id="wt-harness-by-month">Harness usage per month</span></h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label><button type="button" class="wbtn" hidden aria-label="Copy image of Harness usage per month',
+  );
   assertStringIncludes(html, 'aria-label="Harness usage per month, stacked columns"');
   assertStringIncludes(html, '<span class="lg" data-h="claude" tabindex="0">');
   assertStringIncludes(html, "Claude <em>5</em>");
@@ -123,7 +126,7 @@ Deno.test("harness card: title, legend counts, columns, data-h", () => {
     html,
     'style="grid-template-columns:96px repeat(6,minmax(14px,1fr))"',
   );
-  assert(html.indexOf("Harness usage per month") < html.indexOf("<h2>Month by month"));
+  assert(html.indexOf("Harness usage per month") < html.indexOf("wt-month-by-month"));
   assert(html.indexOf("Claude <em>") < html.indexOf("Unattributed <em>"));
 });
 
@@ -131,14 +134,14 @@ Deno.test("harness legend counts are all-time, matching the By harness bars", ()
   // The chart shows 5 (the windowed month_detail), the legend must show the
   // all-time by_harness number, same as the bars card.
   const t2: Totals = { ...total, by_harness: { Claude: 7 } };
-  const h2 = renderHtml(t2, { plain: mk(2, 1) }, "s");
+  const h2 = renderHtml(t2, { plain: mk(2, 1) });
   assertStringIncludes(h2, "Claude <em>7</em>");
   assertStringIncludes(h2, "2026-12 · Claude: 5 commits (50%)");
 });
 
 Deno.test("singular commit wording", () => {
   const t1: Totals = { ...mk(1, 1), repos: 1 };
-  const h1 = renderHtml(t1, { plain: mk(1, 1) }, "s");
+  const h1 = renderHtml(t1, { plain: mk(1, 1) });
   assertStringIncludes(h1, 'title="2026-12: 1 commit, 100% AI-assisted"');
   assertStringIncludes(h1, "2026-12: 1 commit");
   assertStringIncludes(h1, "2026-12 · Claude: 1 commit (100%)");
@@ -148,7 +151,7 @@ Deno.test("bars carry their harness color; small shares read <1%", () => {
   assertStringIncludes(html, '<div class="brow" data-h="claude">');
   assertStringIncludes(html, "background:var(--hc,var(--anthropic))");
   const t3: Totals = { ...total, by_harness: { Claude: 1 }, ai_commits: 300 };
-  const h3 = renderHtml(t3, { plain: mk(2, 1) }, "s");
+  const h3 = renderHtml(t3, { plain: mk(2, 1) });
   assertStringIncludes(h3, "<em><1%</em>");
   assert(!h3.includes("<em>0%</em>"));
 });
@@ -250,7 +253,7 @@ Deno.test("header copy button and status region markup", () => {
 
 Deno.test("share data blob escapes less-than in harness names", () => {
   assertStringIncludes(html, 'id="sharedata"');
-  const evil = renderHtml({ ...total, by_harness: { "<b>": 5 } }, {}, "s");
+  const evil = renderHtml({ ...total, by_harness: { "<b>": 5 } }, {});
   assertStringIncludes(evil, "Top harness: \\u003cb>");
   assert(!evil.includes("Top harness: <b>"));
 });
@@ -265,39 +268,58 @@ Deno.test("share script writes a Promise-backed ClipboardItem", () => {
 const WIDGETS: [string, string][] = [
   ["Commits per month by model family", "family-by-month"],
   ["Harness usage per month", "harness-by-month"],
+  ["Month by month", "month-by-month"],
   ["Model family share: commits vs lines changed", "family-share"],
   ["By harness (AI commits)", "by-harness"],
   ["Top models (AI commits)", "top-models"],
+  ["By repo", "by-repo"],
 ];
 const widgetScript = html.split("<script>").at(-1) ?? "";
 const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
 
-Deno.test("exactly the five chart cards carry the widget marker", () => {
+Deno.test("exactly the seven widget cards carry the widget marker", () => {
   const cards = html.split(/(?=<div class="card[ "])/).slice(1);
   const marked = cards.filter((c) => /^<div class="card[^"]* wcv"/.test(c));
-  assertEquals(marked.map((c) => c.match(/<h2>(.*?)<\/h2>/)?.[1]), WIDGETS.map(([h]) => h));
-  // Four KPI cards, Month by month and By repo stay unmarked.
-  assertEquals(cards.length - marked.length, 6);
+  assertEquals(
+    marked.map((c) => c.match(/<span id="wt-[a-z-]+">(.*?)<\/span>/)?.[1]),
+    WIDGETS.map(([h]) => h),
+  );
+  // The four KPI cards stay unmarked.
+  assertEquals(cards.length - marked.length, 4);
 });
 
-Deno.test("widget buttons: hidden, labelled, right after their heading", () => {
-  assertEquals(html.split('class="wbtn"').length - 1, 5);
+Deno.test("widget buttons: hidden, labelled, pinned to the row's far right", () => {
+  assertEquals(html.split('class="wbtn"').length - 1, 7);
   for (const [heading, file] of WIDGETS) {
-    const wrap = heading === "Harness usage per month" ? '<span class="twrap">' : "";
     const label = `Copy image of ${heading}`;
+    // The button is the LAST child of the card's header row; in the harness
+    // card the share toggle sits between the title and the button.
+    const mid = file === "harness-by-month"
+      ? '<label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label>'
+      : "";
     assertStringIncludes(
       html,
-      `<h2>${heading}</h2>${wrap}<button type="button" class="wbtn" hidden ` +
+      `<div class="hh"><h2 aria-labelledby="wt-${file}"><span id="wt-${file}">${heading}<\/span></h2>${mid}<button type="button" class="wbtn" hidden ` +
         `aria-label="${label}" title="${label}" data-file="ai-contribution-${file}.png" data-head="${heading}" data-range="`,
     );
   }
   // Every button carries the months its chart covers.
   assert(!/data-range=""/.test(html));
   assertStringIncludes(style, ".wbtn[hidden]{display:none}");
+  // The row, not an inline span, anchors the button: wrapping titles can
+  // never break its position.
+  assert(!style.includes(".wa"));
+  assert(!style.includes(".twrap"));
+  // The Month by month export skips the reading note.
+  assertStringIncludes(
+    html,
+    '<div class="card full wcv"><div class="hh"><h2 aria-labelledby="wt-month-by-month"><span id="wt-month-by-month">Month by month</span></h2>',
+  );
+  assert(widgetScript.includes('skip:".hh,h2,.wbtn,.note"'));
   // Revealed from the heading row only, never on plot hover.
   assertStringIncludes(
     style,
-    ".wcv:has(>h2:hover,>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}",
+    ".wcv:has(>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}",
   );
   assert(!style.includes(".wcv:hover .wbtn"));
 });
@@ -316,7 +338,7 @@ Deno.test("tracer script: layout walk, exclusions, strings and copy pipeline", (
       "const S=2",
       "x.scale(S,S)",
       'el.matches(".wbtn,.tgl,#htip")',
-      'traceCard(card,{skip:".hh,h2,.wbtn"})',
+      'traceCard(card,{skip:".hh,h2,.wbtn,.note"})',
       '" · share of month"',
       'g.fillText("GITSTATS",m,fy)',
       "drawImage(t,m,tB,tw,th)",

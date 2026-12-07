@@ -77,8 +77,8 @@ The dashboard shows:
 - Headline KPIs for AI-assisted work.
 - A hover-only copy button in the header: it puts a summary card image on your clipboard, or
   downloads it where the clipboard is out of reach, ready to paste into a chat.
-- A hover copy button on each chart card as well: it copies that chart as an image, with its own
-  title and the months it covers.
+- A hover copy button on every widget card as well, pinned to the right end of each heading row: it
+  copies that chart or table as an image, with its own title and the months it covers.
 - Commits per month, stacked by model family, over the last year.
 - Harness usage per month, with a counts/share toggle and a harness by month heatmap.
 - A month-by-month table.
