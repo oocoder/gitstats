@@ -78,12 +78,15 @@ with a counts/share toggle, hover-isolate legend, keyboard tooltips, and a compa
 heatmap); a month-by-month table; family share by commits vs lines; by harness; top models; by repo.
 Hover the header: a small copy button appears and puts a summary image on the clipboard (offscreen
 canvas, download fallback, self-clearing status bubble; invisible, and out of the tab order, until
-the page's script runs).
+the page's script runs). The five chart cards carry the same button next to their heading: it traces
+the card's live plot, frames the crop with a fresh title and a slim gitstats footer showing the
+months covered, and copies that as an image. The monthly charts span one year, the same window the
+Month by month table shows.
 
 Gaps: DSF/FCP resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their
 own settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent
-was involved, not that it wrote every line; the summary-image button is hover-only, so touch devices
-don't get it.
+was involved, not that it wrote every line; the image-copy buttons are hover-only (header and chart
+cards), so touch devices don't get them.
 
 ## 5. Developer map
 
@@ -123,8 +126,9 @@ flowchart LR
 
 ## Status
 
-- v0.4.0 tagged; main is past it (scan progress lines, header hover copy button), unreleased. MIT
-  licensed; ready to publish, visibility flip still pending on github.com/oocoder/gitstats.
+- v0.4.0 tagged; main is past it (scan progress lines, image copy buttons, one-year chart window),
+  unreleased. MIT licensed; ready to publish, visibility flip still pending on
+  github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 
 ## Open items
@@ -139,6 +143,8 @@ flowchart LR
 - Possible follow-up: a `deno compile` binary instead of the deno-install entry.
 - Date formats differ across views (tooltips `2026-05`, table `May 2026`, axis `26/05`); unifying
   them is a code change beyond copy.
+- Chart window toggles (3m/6m/1yr): the charts now cap at one year, matching the Month by month
+  table. Shorter spans would need a toggle control and re-anchoring the minimum-width padding.
 - Design-review batch 2 (palette/CVD, light-theme heatmap low tiers) and batch 3 (a11y: tab stops,
   aria names, tooltip scroll/Escape) remain open from the review round; the header copy button is
   the page's first tab stop now.
