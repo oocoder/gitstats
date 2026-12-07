@@ -66,11 +66,11 @@ gitstats --help
 gitstats --version
 ```
 
-One command does everything: it rebuilds the session-log index, scans every git repo under
-`DIR`, writes the dashboard to `$TMPDIR/gitstats/ai-contribution.html`, and opens it. While it
-works it says what it's doing: the index build, the repo count, each repo as it's read. Output is
-ephemeral: the OS purges tmp directories. Usage errors go to stderr with exit code 2; a missing
-`DIR` fails fast with a hint instead of writing an empty dashboard.
+One command does everything: it rebuilds the session-log index, scans every git repo under `DIR`,
+writes the dashboard to `$TMPDIR/gitstats/ai-contribution.html`, and opens it. While it works it
+says what it's doing: the index build, the repo count, each repo as it's read. Output is ephemeral:
+the OS purges tmp directories. Usage errors go to stderr with exit code 2; a missing `DIR` fails
+fast with a hint instead of writing an empty dashboard.
 
 The dashboard shows:
 

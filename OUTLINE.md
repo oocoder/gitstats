@@ -38,9 +38,9 @@ the text report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--
 the `ai` subcommands and the older command names.
 
 Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard) and
-`$TMPDIR/gitstats/session-index.json` (log index). Both ephemeral: the OS purges tmp.
-While it works it prints progress lines to stdout (index build, repo count, per-repo i/N);
-the last line is `wrote <path>`.
+`$TMPDIR/gitstats/session-index.json` (log index). Both ephemeral: the OS purges tmp. While it works
+it prints progress lines to stdout (index build, repo count, per-repo i/N); the last line is
+`wrote <path>`.
 
 ## 2. The convention it measures
 
@@ -119,8 +119,8 @@ flowchart LR
 
 ## Status
 
-- v0.4.0 tagged; main is past it (scan progress lines), unreleased. MIT
-  licensed; ready to publish, visibility flip still pending on github.com/oocoder/gitstats.
+- v0.4.0 tagged; main is past it (scan progress lines), unreleased. MIT licensed; ready to publish,
+  visibility flip still pending on github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 
 ## Open items
