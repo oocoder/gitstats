@@ -1,21 +1,9 @@
-import type { Attribution, CommitRow } from "./types.ts";
+import type { CommitRow } from "./types.ts";
 import { BULK_FILE_LINES } from "./types.ts";
-import { canon, classifyCoAuthor } from "./classify.ts";
+import { analyzeCommit, type RawCommit } from "./commit.ts";
 import type { SessionIndex } from "./index.ts";
-
-const BOT_HARNESS = new Map([[
-  String.raw`dsf@noreply\.pensi\.work|dsf-general-resolver@(localhost|invalid)`,
-  "DSF",
-]]);
-const TRAILER = /co-authored-by:\s*([^<\n]*?)\s*<([^>]*)>/gi;
 const LOCKFILE =
   /(^|\/)(package-lock\.json|deno\.lock|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum)$|\.min\.(js|css)$/;
-const WEAK = new Set([
-  "unknown tool\0unknown model",
-  "Codex\0unknown model",
-  "PI\0unknown model",
-  "Ollama/PI\0unknown model",
-]);
 
 function gitOutput(path: string, args: string[]): string | null {
   const result = new Deno.Command("git", {
@@ -59,6 +47,16 @@ export function repoCommits(
   since: string | undefined,
   index: SessionIndex,
 ): CommitRow[] {
+  return repoRawCommits(path, since).map((raw) => analyzeCommit(raw, authorRe, index)).filter((
+    row,
+  ): row is CommitRow => row !== null);
+}
+
+/** Read raw commit fields from git. Classification is handled by commit.ts. */
+export function repoRawCommits(
+  path: string,
+  since: string | undefined,
+): RawCommit[] {
   const args = [
     "log",
     "--all",
@@ -69,43 +67,13 @@ export function repoCommits(
   if (since) args.splice(1, 0, `--since=${since}`);
   const out = gitOutput(path, args);
   if (out === null) return [];
-  const rows: Array<Omit<CommitRow, "lines">> = [];
+  const rows: Omit<RawCommit, "lines">[] = [];
   for (const rec of out.split("\x1e")) {
     const parts = rec.replace(/^\n+|\n+$/g, "").split("\x1f");
     if (parts.length < 4) continue;
     const [sha, email, month, ...bodyParts] = parts;
-    authorRe.lastIndex = 0;
-    if (!authorRe.test(email)) continue;
     const body = bodyParts.join("\x1f").replaceAll("\\n", "\n");
-    const ai: Attribution[] = [];
-    TRAILER.lastIndex = 0;
-    for (const match of body.matchAll(TRAILER)) {
-      const classified = classifyCoAuthor(match[1], match[2]);
-      if (classified) ai.push(canon(...classified));
-    }
-    let inferred = false;
-    const weak = ai.length > 0 &&
-      (WEAK.has(`${ai[0][0]}\0${ai[0][1]}`) || ai[0][0] === "unknown tool");
-    if (ai.length === 0 || weak) {
-      const hit = index.lookup(sha, body.split("\n", 1)[0]);
-      if (
-        hit &&
-        (ai.length === 0 || ai[0][0] === "unknown tool" ||
-          ai[0][0] === hit[0] ||
-          (ai[0][0].endsWith("PI") && hit[0].endsWith("PI")))
-      ) {
-        ai.unshift(hit);
-        inferred = true;
-      }
-    }
-    if (ai.length === 0) {
-      for (const [pattern, harness] of BOT_HARNESS) {
-        if (new RegExp(`^(?:${pattern})$`, "i").test(email)) {
-          ai.push([harness, "unknown model"]);
-        }
-      }
-    }
-    rows.push({ sha, ai, month, inferred });
+    rows.push({ sha, email, month, body });
   }
   if (rows.length === 0) return [];
   const lines = repoLines(path, since);

@@ -1,11 +1,12 @@
 /** gitstats: one command — scan git repos, write the AI-contribution dashboard, open it. */
-import { basename, dirname, fromFileUrl, resolve } from "jsr:@std/path@^1";
+import { dirname, fromFileUrl, resolve } from "jsr:@std/path@^1";
 import { tmpdir } from "node:os";
 import { buildSessionIndex, INDEX_PATH, loadSessionIndex } from "./index.ts";
-import { defaultAuthorRegex, findRepos, repoCommits } from "./git.ts";
+import { collect } from "./collect.ts";
+import { defaultAuthorRegex, findRepos } from "./git.ts";
 import { summarize } from "./summarize.ts";
 import { renderHtml } from "./render.ts";
-import type { CommitRow, Summary, Totals } from "./types.ts";
+import type { Totals } from "./types.ts";
 
 export const VERSION = "0.4.0";
 
@@ -100,28 +101,6 @@ export const stdIo: CliIo = {
   buildIndex: () => buildSessionIndex(),
 };
 
-/** Scan repos, dedupe commits by SHA across clones, and summarize. */
-function scanRepos(
-  repos: string[],
-  authorRe: RegExp,
-  progress: (text: string) => void,
-): { rows: CommitRow[]; per: Record<string, Summary> } {
-  const index = loadSessionIndex(INDEX_PATH);
-  const rows: CommitRow[] = [];
-  const per: Record<string, Summary> = {};
-  const seen = new Set<string>();
-  for (const [repoIndex, repo] of repos.entries()) {
-    progress(`Reading ${basename(resolve(repo))} (${repoIndex + 1}/${repos.length}).`);
-    const fresh = repoCommits(repo, authorRe, undefined, index).filter((row) => !seen.has(row.sha));
-    for (const row of fresh) seen.add(row.sha);
-    if (fresh.length) {
-      per[basename(resolve(repo))] = summarize(fresh);
-      rows.push(...fresh);
-    }
-  }
-  return { rows, per };
-}
-
 export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   const parsed = parseCli(argv);
   if ("error" in parsed) {
@@ -155,12 +134,13 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   const repos = findRepos(parsed.dir);
   const found = `Found ${repos.length} ${repos.length === 1 ? "repo" : "repos"} under ${scope}.`;
   progress(repos.length ? `${found} Reading your commit history.` : found);
-  const { rows, per } = scanRepos(
+  const { rows, per } = collect(
     repos,
     new RegExp(
       await (io.authorRegex ? io.authorRegex() : defaultAuthorRegex()),
       "i",
     ),
+    loadSessionIndex(INDEX_PATH),
     progress,
   );
   const total: Totals = { ...summarize(rows), repos: Object.keys(per).length };
