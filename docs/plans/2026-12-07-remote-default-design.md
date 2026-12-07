@@ -17,7 +17,9 @@ dashboard, incrementally: a few minutes once, seconds after.
 ## Goals
 
 - `gitstats` (no arguments) syncs from GitHub and writes the same dashboard.
-- `gitstats <dir>` keeps today's local-scan behavior byte-for-byte.
+- Local scanning is explicit (owner ruling): `gitstats --local [DIR]`, DIR defaulting to
+  `~/projects`, keeps today's local-scan behavior byte-for-byte. A bare positional directory without
+  the flag is a usage error that points to the new form; local mode must be asked for by name.
 - Remote commit data flows through the SAME classification and rendering pipeline (`analyzeCommit`
   -> `summarize` -> `renderHtml`).
 - Incremental sync: second and later runs touch only repos whose default branch head changed.
@@ -213,12 +215,13 @@ repo BEFORE the client is finalized, recorded as one line in OUTLINE:
 3. **Sync and cache.** `src/sync.ts` + `tests/sync_test.ts`: first sync, unchanged head (zero
    history calls), fast-forward, force-push (`totalCount` mismatch -> refetch), rename, deletion,
    502 then success, rate limit -> partial render, cache round-trip, version mismatch.
-4. **Flip the CLI and bump to 0.5.0.** Mode union, HELP and VERSION text, the auth error, scope
-   line, badge, receipt, footnote; `deno.json` permissions; `cli_test.ts` (`parseCli([])` is now
-   remote); README and OUTLINE updated (the "Nothing is uploaded" line changes meaning).
-   Verification: gate green, remote `run()` with a fake fetcher writes a dashboard, and one real run
-   compared against a local scan of a cloned repo matches commit counts on the default branch with
-   line differences explained by lockfiles.
+4. **Flip the CLI and bump to 0.5.0.** Mode union (`--local [DIR]` per the goals section; a bare
+   positional dir is now a usage error), HELP and VERSION text, the auth error, scope line, badge,
+   receipt, footnote; `deno.json` permissions; `cli_test.ts` (`parseCli([])` is now remote); README
+   and OUTLINE updated (the "Nothing is uploaded" line changes meaning). Verification: gate green,
+   remote `run()` with a fake fetcher writes a dashboard, and one real run compared against a local
+   scan of a cloned repo matches commit counts on the default branch with line differences explained
+   by lockfiles.
 
 ## Test strategy without the network
 
