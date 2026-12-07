@@ -55,6 +55,7 @@ self-contained HTML file. Nothing is uploaded.
 
 export interface CliIo {
   out: (text: string) => void;
+  progress?: (text: string) => void;
   err: (text: string) => void;
   open?: (file: string) => void;
   buildIndex?: () => void;
@@ -74,12 +75,14 @@ export const stdIo: CliIo = {
 function scanRepos(
   repos: string[],
   authorRe: RegExp,
+  progress: (text: string) => void,
 ): { rows: CommitRow[]; per: Record<string, Summary> } {
   const index = loadSessionIndex(INDEX_PATH);
   const rows: CommitRow[] = [];
   const per: Record<string, Summary> = {};
   const seen = new Set<string>();
-  for (const repo of repos) {
+  for (const [repoIndex, repo] of repos.entries()) {
+    progress(`Reading ${basename(resolve(repo))} (${repoIndex + 1}/${repos.length}).`);
     const fresh = repoCommits(repo, authorRe, undefined, index).filter((row) => !seen.has(row.sha));
     for (const row of fresh) seen.add(row.sha);
     if (fresh.length) {
@@ -113,20 +116,25 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     );
     return EXIT_USAGE;
   }
+  const progress = io.progress ?? io.out;
+  const home = Deno.env.get("HOME") ?? "";
+  const absDir = resolve(parsed.dir);
+  const scope = home && absDir.startsWith(`${home}/`) ? `~${absDir.slice(home.length)}` : absDir;
+  progress("I'm building the session log index. This can take a little while.");
   (io.buildIndex ?? (() => buildSessionIndex()))();
   const output = io.dashboardFile ?? DEFAULT_DASHBOARD;
+  const repos = findRepos(parsed.dir);
+  const found = `Found ${repos.length} ${repos.length === 1 ? "repo" : "repos"} under ${scope}.`;
+  progress(repos.length ? `${found} Reading your commit history.` : found);
   const { rows, per } = scanRepos(
-    findRepos(parsed.dir),
+    repos,
     new RegExp(
       await (io.authorRegex ? io.authorRegex() : defaultAuthorRegex()),
       "i",
     ),
+    progress,
   );
   const total: Totals = { ...summarize(rows), repos: Object.keys(per).length };
-  // Display scope with HOME shortened to ~, so a shared dashboard does not leak the username.
-  const home = Deno.env.get("HOME") ?? "";
-  const absDir = resolve(parsed.dir);
-  const scope = home && absDir.startsWith(`${home}/`) ? `~${absDir.slice(home.length)}` : absDir;
   await Deno.mkdir(dirname(output), { recursive: true });
   await Deno.writeTextFile(output, renderHtml(total, per, scope));
   io.out(`wrote ${output}`);
