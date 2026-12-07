@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@^1";
-import { repoCommits, repoLines } from "../src/git.ts";
+import { authorEmails, repoCommits, repoLines } from "../src/git.ts";
 import type { SessionIndex } from "../src/index.ts";
 
 function run(cwd: string, args: string[]): void {
@@ -77,4 +77,38 @@ Deno.test("repoLines skips lockfiles", () => {
     repoLines(dir, undefined)[new TextDecoder().decode(result.stdout).trim()],
     1,
   );
+});
+
+Deno.test("authorEmails: literals pass, patterns exit with the reason", async () => {
+  const dir = Deno.makeTempDirSync();
+  const file = `${dir}/authors.txt`;
+  const previous = Deno.env.get("GITSTATS_AUTHORS");
+  try {
+    // Escaped literals, anchors, plus signs and plain dots are all one address.
+    Deno.writeTextFileSync(
+      file,
+      "^me\\+tag@example\\.com$\nplain@example.com\nbot@localhost\n",
+    );
+    Deno.env.set("GITSTATS_AUTHORS", file);
+    assertEquals(await authorEmails(), [
+      "me+tag@example.com",
+      "plain@example.com",
+      "bot@localhost",
+    ]);
+
+    // An alternation is not one address, and neither is the catch-all.
+    for (const bad of ["dsf@(localhost|invalid)", ".*"]) {
+      Deno.writeTextFileSync(file, `${bad}\n`);
+      const error = await authorEmails().catch((e: Error) => e.message);
+      assertEquals(
+        typeof error === "string" && error.includes("not a plain email"),
+        true,
+        `${bad} must be rejected`,
+      );
+    }
+  } finally {
+    if (previous === undefined) Deno.env.delete("GITSTATS_AUTHORS");
+    else Deno.env.set("GITSTATS_AUTHORS", previous);
+    Deno.removeSync(dir, { recursive: true });
+  }
 });

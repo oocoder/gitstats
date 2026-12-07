@@ -137,21 +137,27 @@ export async function defaultAuthorRegex(): Promise<string> {
   return (await authorLines()).join("|");
 }
 
-/** Resolve authors using the same file and git-config fallback as local scans. */
+/** Resolve authors using the same file and git-config fallback as local scans.
+ * GitHub mode filters server-side by exact address, so every pattern must
+ * read as one plain email once its regex decoration is stripped. */
 export async function authorEmails(): Promise<string[]> {
   const lines = await authorLines();
   const emails: string[] = [];
   for (const line of lines) {
-    const literal = line.replace(/^\^/, "").replace(/\$$/, "").replace(
-      /\\([.*+?^${}()|[\]\\])/g,
+    // Anchors are decoration. Unescape escaped characters: in a literal line
+    // the only backslashes ever escape regex metacharacters. Dots and plus
+    // signs are the address's own characters; anything else that could change
+    // a regex match, or the loss of the one @, rules the pattern out.
+    const plain = line.replace(/^\^/, "").replace(/\$$/, "").replace(
+      /\\(.)/g,
       "$1",
     );
-    if (/[.*?^${}()|[\]\\]/.test(literal) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(literal)) {
+    if (/[*?|()\[\]{}^$\\]/.test(plain) || !/^[^\s@]+@[^\s@]+$/.test(plain)) {
       throw new Error(
         `Author pattern "${line}" is not a plain email. GitHub mode needs plain email addresses.`,
       );
     }
-    emails.push(literal);
+    emails.push(plain);
   }
   return [...new Set(emails)];
 }
