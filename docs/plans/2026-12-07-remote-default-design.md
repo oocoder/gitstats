@@ -236,3 +236,26 @@ repo BEFORE the client is finalized, recorded as one line in OUTLINE:
 - Progress-line internals for the single updating terminal line.
 - The badge/receipt/footnote markup inside `render.ts`, remote mode only, following the existing
   style tokens.
+
+## Probe notes (2026-12-07, live against the real account)
+
+Run by the orchestrator after the client landed (the worker sandbox could not reach the keyring).
+All numbers are measured on the real account, aggregates only:
+
+- **Enumeration works and both parameters are required.** With `affiliations` AND
+  `ownerAffiliations` set to `[OWNER, COLLABORATOR, ORGANIZATION_MEMBER]`: 58 repos, one page
+  (first: 100), two distinct owners (org repos present). Without `ownerAffiliations`: 39 repos. The
+  research claim is confirmed on the real account: omitting it silently loses 19 org repos.
+- **Archived repos are included by default**: 3 archived, 4 forks, 0 without a default branch. No
+  filter is applied, per the owner's all-repos ruling.
+- **Email-filtered history parity is exact.** `history(author: { emails: [e] })` on the gitstats
+  default branch returns totalCount 67, identical to local `git log main --author=<e>`; 14 of those
+  are merges, filtered on both sides by parents. `totalCount` respects the filter cheaply.
+- **`author { date }` keeps the original offset** (`2026-12-07T16:23:24-05:00` vs committedDate in
+  Z), so the YYYY-MM month slice matches local `%ad`.
+- **`viewerPossibleCommitEmails` does not exist** on the GraphQL `User` type (undefinedField). The
+  research claim was wrong; the design never depended on it, the email list stays sourced from the
+  authors file.
+- **Point cost**: 1 point per query as expected; budget went from 5000 to 4999 after enumeration. 58
+  repos fit one repositories query; per-repo history is 1 point per 100 commits per page.
+- **endCursor is present even when hasNextPage is false**, so the client's cursor guard is safe.
