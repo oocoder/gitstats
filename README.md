@@ -1,11 +1,10 @@
 # gitstats
 
-A local, read-only dashboard of how much of your git history was co-authored by AI harnesses and
-models.
+A read-only dashboard of how much of your git history was co-authored by AI harnesses and models.
 
-It reads your git history and the session logs that Claude Code, Codex and pi keep on your machine,
-then writes one self-contained HTML file. Nothing is uploaded, and nothing in your repos is
-modified.
+By default, it reads your GitHub repositories and the session logs that Claude Code, Codex and pi
+keep on your machine, then writes one self-contained HTML file. GitHub history is read over the
+network. Nothing is uploaded, and nothing in your repos is modified.
 
 ![Dashboard](assets/dashboard.png)
 
@@ -47,30 +46,37 @@ Requires [Deno 2](https://deno.com).
 
 ```sh
 deno install -g --name gitstats \
-  --allow-read --allow-write --allow-run=git,rg,open \
-  --allow-env=HOME,GITSTATS_AUTHORS,TMPDIR,TMP,TEMP \
+  --allow-read --allow-write --allow-net=api.github.com --allow-run=git,rg,open,gh \
+  --allow-env=HOME,GITSTATS_AUTHORS,TMPDIR,TMP,TEMP,GITHUB_TOKEN \
   https://raw.githubusercontent.com/oocoder/gitstats/main/src/main.ts
 ```
 
 Permission flags go before the URL. `gitstats` lands in `~/.deno/bin` by default (or
 `$DENO_INSTALL_ROOT/bin`), so make sure that directory is on your `PATH`. The scoped permissions
-mean the tool can read files, write files, run only `git`, `rg` and `open`, and read only the
-`HOME`, `GITSTATS_AUTHORS` and temp-dir environment variables. It has no network permission. `rg`
-(ripgrep) must be installed for session-log inference.
+mean the tool can read and write files, contact `api.github.com`, run `git`, `rg`, `open` and `gh`,
+and read the listed environment variables. `gh` is used for sign-in and `rg` (ripgrep) for
+session-log inference.
 
 ## Usage
 
 ```sh
-gitstats [DIR]       # DIR defaults to ~/projects
+gitstats               # sync GitHub and open the dashboard
+gitstats --local [DIR] # scan local repos; DIR defaults to ~/projects
 gitstats --help
 gitstats --version
 ```
 
-One command does everything: it rebuilds the session-log index, scans every git repo under `DIR`,
-writes the dashboard to `$TMPDIR/gitstats/ai-contribution.html`, and opens it. While it works it
-says what it's doing: the index build, the repo count, each repo as it's read. Output is ephemeral:
-the OS purges tmp directories. Usage errors go to stderr with exit code 2; a missing `DIR` fails
-fast with a hint instead of writing an empty dashboard.
+The default command syncs all repositories you can access through GitHub GraphQL, then writes and
+opens `$TMPDIR/gitstats/ai-contribution.html`. Sign in with `gh auth login` or set `GITHUB_TOKEN`.
+The first sync takes a few minutes. Later runs use an incremental cache in `$TMPDIR` and take
+seconds. To scan checked-out repos instead, run `gitstats --local [DIR]`. A directory without
+`--local` is a usage error. Local mode defaults to `~/projects` and scans to depth 3. Output and
+cache files are ephemeral; the OS purges tmp directories.
+
+**Known data differences.** GitHub mode counts commits on default branches only; commits reachable
+only from other branches are not included. It uses aggregate GitHub line counts, so lockfiles and
+other generated files count remotely even though local mode filters them out. The remote page
+explains these differences.
 
 The dashboard shows:
 
@@ -86,15 +92,17 @@ The dashboard shows:
 
 It is plain HTML with inline CSS and JS, so it works offline and you can open it from disk.
 
-Version 0.4.0 (the public debut; earlier internal revisions existed) removed the text report,
-`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`, the `ai` subcommands and the
-older command names. If you used any of those, pin 3.0.0.
+Version 0.5.0 flips the default from local scanning to GitHub sync. Use `--local [DIR]` for the old
+local scan. Version 0.4.0 (the public debut; earlier internal revisions existed) removed the text
+report, `--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`, the `ai` subcommands and
+the older command names. If you used any of those, pin 3.0.0.
 
 ## Configuration
 
 **Authors file.** `~/.config/gitstats/authors.txt` holds one regular expression per line, matched
 against the commit author email. Lines starting with `#` are comments. Set `GITSTATS_AUTHORS` to
-point at a different file.
+point at a different file. Local mode accepts regex patterns. GitHub mode needs each line to be a
+plain email address, with optional regex escaping such as `me@example\.com`.
 
 ```
 # my addresses
@@ -115,9 +123,10 @@ run. Claude Code keeps roughly 30 days of logs, so older untagged commits can no
 
 ## Privacy
 
-Everything runs locally. There is no telemetry and no network access. Your authors file lives
-outside this repo, under `~/.config`. The dashboard is a file on your disk; whether to share it is
-up to you, and it contains repo names and commit counts, so look before you send it.
+Processing and the dashboard run locally. GitHub mode reads repo and commit data from GitHub over
+the network; it does not upload data. There is no telemetry. Your authors file lives outside this
+repo, under `~/.config`. The dashboard is a file on your disk; whether to share it is up to you, and
+it contains repo names and commit counts, so look before you send it.
 
 ## Contributing
 

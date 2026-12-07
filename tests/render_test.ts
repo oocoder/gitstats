@@ -41,6 +41,24 @@ Deno.test("title and KPIs escaping; the page names no folders", () => {
   assert(!html.includes("~/"));
 });
 
+Deno.test("remote chrome is opt-in and includes the sync receipt", () => {
+  const remote = renderHtml(total, {}, {
+    syncedAt: "2026-12-07T19:02:00.000Z",
+    checked: 42,
+    added: 37,
+    cached: 18167,
+    shortfall: "Could not finish a repo; showing saved commits.",
+  });
+  assertStringIncludes(remote, 'class="mode">GITHUB</div>');
+  assertStringIncludes(remote, "Last synced");
+  assertStringIncludes(remote, "Checked 42 repos. Added 37 new commits. 18,167 already saved.");
+  assertStringIncludes(remote, "Could not finish a repo; showing saved commits.");
+  assertStringIncludes(remote, "commits are counted on default branches only");
+  assertEquals(html.includes('class="mode"'), false);
+  assertEquals(html.includes("Last synced"), false);
+  assertEquals(html.includes("commits are counted on default branches only"), false);
+});
+
 Deno.test("legend classes", () => {
   assertStringIncludes(html, 'class="sw f-Unattributed"');
   assertStringIncludes(html, 'class="sw f-Openweight"');

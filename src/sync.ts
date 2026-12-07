@@ -22,6 +22,7 @@ interface CacheFile {
   repos: Record<string, CachedRepo>;
 }
 export interface SyncReceipt {
+  syncedAt: string;
   checked: number;
   added: number;
   cached: number;
@@ -133,6 +134,7 @@ export async function syncRemote(
   emails: readonly string[],
   authorRe: RegExp,
   index: SessionIndex,
+  onProgress?: (checked: number, added: number) => void,
 ): Promise<RemoteCollection> {
   const old = await loadSyncCache(cachePath, login);
   const cache: CacheFile = old ?? { version: VERSION, login, repos: {} };
@@ -150,14 +152,14 @@ export async function syncRemote(
   } while (after !== null);
   const rows: CommitRow[] = [],
     per: Record<string, Summary> = {},
-    receipt: SyncReceipt = { checked: 0, added: 0, cached: 0 };
+    receipt: SyncReceipt = { syncedAt: "", checked: 0, added: 0, cached: 0 };
+  const addedOids = new Set<string>();
   const present = new Set(repos.map((r) => r.id));
   const seen = new Set<string>();
   for (const repo of repos) {
     receipt.checked++;
     const prior = cache.repos[repo.id];
     let raw = prior?.commits ?? [];
-    let changed = false;
     if (!prior || prior.head !== repo.head || prior.branch !== repo.branch) {
       /** One walk over email-filtered history. Stops at the first page whose
        * commits are all cached (the tail is confirmed intact) unless `full`
@@ -213,7 +215,8 @@ export async function syncRemote(
         }
         if (fetched.earlyStop && prior) raw = [...fetched.fresh, ...prior.commits];
         else raw = fetched.all;
-        receipt.added += fetched.fresh.length;
+        for (const commit of fetched.fresh) addedOids.add(commit.sha);
+        receipt.added = addedOids.size;
         cache.repos[repo.id] = {
           name: repo.name,
           branch: repo.branch,
@@ -222,13 +225,11 @@ export async function syncRemote(
           commits: raw,
         };
         await save(cachePath, cache);
-        changed = true;
       } catch (_error) {
-        receipt.shortfall = `Could not finish ${repo.name}; showing saved commits.`;
+        receipt.shortfall = "Some repositories could not be refreshed; showing saved commits.";
         raw = prior?.commits ?? [];
       }
     }
-    if (!changed) receipt.cached += raw.length;
     // Same cross-repo dedupe as the local scan: one commit, one count, even
     // when a fork repeats its upstream's history.
     const fresh = raw.map((c) => analyzeCommit(c, authorRe, index)).filter(
@@ -239,8 +240,11 @@ export async function syncRemote(
       per[repo.name] = summarize(fresh);
       rows.push(...fresh);
     }
+    onProgress?.(receipt.checked, receipt.added);
   }
   for (const id of Object.keys(cache.repos)) if (!present.has(id)) delete cache.repos[id];
+  receipt.cached = Math.max(0, rows.length - receipt.added);
   await save(cachePath, cache);
+  receipt.syncedAt = new Date().toISOString();
   return { repos, rows, per, receipt };
 }

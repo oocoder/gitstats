@@ -109,10 +109,10 @@ export function findRepos(root: string): string[] {
   return found;
 }
 
-export async function defaultAuthorRegex(
+async function authorLines(
   authorsFile: string = Deno.env.get("GITSTATS_AUTHORS") ??
     "~/.config/gitstats/authors.txt",
-): Promise<string> {
+): Promise<string[]> {
   const path = authorsFile === "~"
     ? Deno.env.get("HOME") ?? authorsFile
     : authorsFile.startsWith("~/")
@@ -122,7 +122,7 @@ export async function defaultAuthorRegex(
     const lines = (await Deno.readTextFile(path)).split(/\r?\n/).filter((
       line,
     ) => line.trim() && !line.startsWith("#")).map((line) => line.trim());
-    if (lines.length) return lines.join("|");
+    if (lines.length) return lines;
   } catch { /* Fall back to git configuration. */ }
   const result = new Deno.Command("git", {
     args: ["config", "user.email"],
@@ -130,5 +130,28 @@ export async function defaultAuthorRegex(
     stderr: "null",
   }).outputSync();
   const email = result.success ? new TextDecoder().decode(result.stdout).trim() : "";
-  return email ? email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : ".*";
+  return email ? [email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")] : [".*"];
+}
+
+export async function defaultAuthorRegex(): Promise<string> {
+  return (await authorLines()).join("|");
+}
+
+/** Resolve authors using the same file and git-config fallback as local scans. */
+export async function authorEmails(): Promise<string[]> {
+  const lines = await authorLines();
+  const emails: string[] = [];
+  for (const line of lines) {
+    const literal = line.replace(/^\^/, "").replace(/\$$/, "").replace(
+      /\\([.*+?^${}()|[\]\\])/g,
+      "$1",
+    );
+    if (/[.*?^${}()|[\]\\]/.test(literal) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(literal)) {
+      throw new Error(
+        `Author pattern "${line}" is not a plain email. GitHub mode needs plain email addresses.`,
+      );
+    }
+    emails.push(literal);
+  }
+  return [...new Set(emails)];
 }

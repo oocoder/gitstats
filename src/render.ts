@@ -102,6 +102,14 @@ export interface ShareSegment {
   color: string;
 }
 
+export interface RemoteChrome {
+  syncedAt: string;
+  checked: number;
+  added: number;
+  cached: number;
+  shortfall?: string;
+}
+
 /** Everything the share card draws, as plain data. */
 export interface ShareCard {
   brand: string;
@@ -401,6 +409,7 @@ let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}ca
 export function renderHtml(
   total: Totals,
   per: Record<string, Summary>,
+  chrome?: RemoteChrome,
 ): string {
   const bm = total.by_month;
   const bmKeys = Object.keys(bm);
@@ -491,6 +500,27 @@ export function renderHtml(
   const gen = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${
     pad2(now.getHours())
   }:${pad2(now.getMinutes())}`;
+  const remoteChrome = chrome
+    ? `\n<div class="mode">GITHUB</div><div class="receipt">Last synced ${
+      esc(
+        new Date(chrome.syncedAt).toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        }),
+      )
+    }. Checked ${group(chrome.checked)} repos. Added ${group(chrome.added)} new commits. ${
+      group(chrome.cached)
+    } already saved.${chrome.shortfall ? ` ${esc(chrome.shortfall)}` : ""}</div>`
+    : "";
+  const remoteFootnote = chrome
+    ? `<p class="remote-footnote">In GitHub mode, commits are counted on default branches only, and line counts include lockfiles and other generated files that local mode filters out.</p>\n`
+    : "";
+  const remoteStyles = chrome
+    ? `.mode{display:inline-block;color:var(--mute);border:1px solid var(--line);border-radius:10px;padding:1px 7px;font-size:10px;font-weight:600;letter-spacing:.06em;margin-bottom:5px}.receipt{color:var(--mute);font-size:12px;margin:-14px 0 20px}.remote-footnote{color:var(--mute);font-size:12px;margin:16px 0 0}`
+    : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Contribution</title><style>
 :root{--bg:#f7f6f3;--card:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e6e4de;--track:#efede8;
@@ -550,7 +580,11 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 #htip{position:fixed;inset:auto;margin:0;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:4px 8px;border-radius:6px;font-size:12px;pointer-events:none;white-space:nowrap}
 
 .mast{position:relative}.mast h1{padding-right:36px}
-.sharebtn{position:absolute;top:0;right:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
+${
+    chrome
+      ? `${remoteStyles}\n`
+      : ""
+  }.sharebtn{position:absolute;top:0;right:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
 .sharebtn[hidden]{display:none}.mast:hover .sharebtn,.sharebtn:focus-visible{opacity:1;pointer-events:auto}.mast:hover .sharebtn{transition-delay:.15s}.sharebtn:hover{color:var(--ink);border-color:var(--mute)}.sharebtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s}.sharebtn:focus-visible{outline:2px solid var(--openweight);outline-offset:1px}.sharebtn svg{width:16px;height:16px;display:block}
 .sharemsg{position:absolute;top:34px;right:0;max-width:min(320px,100%);font-size:12px;line-height:1.45;color:var(--ink)}.sharemsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 .wcv{position:relative}
@@ -561,7 +595,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 <header class="mast"><h1>AI Contribution</h1>
 <button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
-<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. Generated ${gen}.</div></header>
+<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. Generated ${gen}.</div></header>${remoteChrome}
 <div class="kpis">
 <div class="card"><div class="k">${
     group(total.commits)
@@ -617,7 +651,7 @@ ${harnessCards(total, keys)}
 <div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
   } lines in one commit (generated files or data).</p><p>Inferred commits had a missing or unknown label. Their harness and model come from the agent's own session logs. The index rebuilds on every run.</p><p>Unknown means no label and no log evidence. It shrinks as new commits follow the convention. See the note under Month by month for unattributed commits.</p></div>
-</main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
+${remoteFootnote}</main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
     JSON.stringify(shareCardData(total, now)).replaceAll("<", "\\u003c")
   }</script><script>${SHARE_SCRIPT}</script><script>${WIDGET_SCRIPT}</script></body></html>`;
 }

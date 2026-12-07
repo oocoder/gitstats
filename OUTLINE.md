@@ -20,27 +20,30 @@ sections:
 
 # gitstats
 
-How much of your code each AI harness and model helped write, across every repo under `~/projects`.
-Local only: it reads git history and agent session logs on this machine and writes a self-contained
-HTML dashboard. Nothing is uploaded. Shipped as a Deno 2 TypeScript CLI (`gitstats`), no Python, one
-entry point, one command.
+How much of your code each AI harness and model helped write, across GitHub repositories or local
+checkouts. By default, it reads GitHub history over the network and local agent session logs, then
+writes a self-contained HTML dashboard. Nothing is uploaded. Shipped as a Deno 2 TypeScript CLI
+(`gitstats`), no Python, one entry point.
 
 ## 1. Use
 
 ```sh
-gitstats [DIR]       # rebuild the session-log index, scan DIR (default ~/projects), write + open the dashboard
+gitstats                 # sync GitHub and write + open the dashboard
+gitstats --local [DIR]   # scan local repos (default ~/projects), write + open the dashboard
 gitstats --help      # usage; usage errors go to stderr, exit 2
 gitstats --version
 ```
 
-Installed via `deno install -g` (see README.md) with scoped permissions. v0.4.0 (breaking) removed
-the text report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`),
-the `ai` subcommands and the older command names.
+Installed via `deno install -g` (see README.md) with scoped permissions. v0.5.0 (breaking) makes
+GitHub sync the default; `--local [DIR]` keeps the focused local scan. v0.4.0 removed the text
+report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`), the `ai`
+subcommands and the older command names.
 
-Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard) and
-`$TMPDIR/gitstats/session-index.json` (log index). Both ephemeral: the OS purges tmp. While it works
-it prints progress lines to stdout (index build, repo count, per-repo i/N); the last line is
-`wrote <path>`.
+Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard), `$TMPDIR/gitstats/session-index.json`
+(log index), and `$TMPDIR/gitstats/github-sync.json` (remote cache). All are ephemeral. Remote mode
+reads repositories you can access and commits on default branches. Local mode scans all branches
+under the selected directory. Remote line totals include lockfiles and generated files that local
+mode filters out.
 
 ## 2. The convention it measures
 
@@ -94,7 +97,7 @@ cards), so touch devices don't get them.
 ```mermaid
 flowchart LR
   subgraph cli
-    main.ts["src/main.ts<br/>single command gitstats [DIR]<br/>help as data, exit codes"]
+    main.ts["src/main.ts<br/>single command gitstats / --local [DIR]<br/>help as data, exit codes"]
   end
   subgraph core["pure logic"]
     classify.ts["classify.ts<br/>trailer -> harness/model/family"]
@@ -103,9 +106,13 @@ flowchart LR
   end
   subgraph io["I/O"]
     git.ts["git.ts<br/>findRepos, repoCommits, repoLines"]
+    github.ts["github.ts<br/>GraphQL client and auth"]
+    sync.ts["sync.ts<br/>incremental cache"]
     index.ts["index.ts<br/>session-log index (rg)"]
   end
   main.ts --> git.ts --> classify.ts
+  main.ts --> github.ts --> sync.ts --> classify.ts
+  sync.ts --> summarize.ts
   git.ts --> index.ts --> classify.ts
   git.ts --> summarize.ts --> render.ts
   main.ts --> render.ts
@@ -120,16 +127,16 @@ flowchart LR
   before finishing; no `// deno-lint-ignore`; dashboard stays inline-only, no CDN.
 - Dashboard is one self-contained HTML file: inline CSS/JS, no CDN, dark-mode aware,
   keyboard-accessible tooltips (popover), zero-JS-required fallbacks.
-- The 2026-12 port from Python was accepted on byte-parity; the v0.4.0 surface reduction (one
-  command, no text/JSON output) is deliberate.
+- The 2026-12 port from Python was accepted on byte-parity. v0.5.0 flips the default to remote sync;
+  use `--local [DIR]` for the local view. Remote charts omit non-default-branch commits and include
+  lockfiles and generated files in aggregate line totals.
 - Classification of a co-author line depends only on `classify.ts`; the normalization rules above
   (section 2) are the product behavior it encodes.
 
 ## Status
 
-- v0.4.0 tagged; main is past it (scan progress lines, image copy buttons, one-year chart window),
-  unreleased. MIT licensed; ready to publish, visibility flip still pending on
-  github.com/oocoder/gitstats.
+- v0.4.0 tagged. The v0.5.0 GitHub-default CLI is under development. MIT licensed; the repository
+  visibility flip is still pending on github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 
 ## Open items

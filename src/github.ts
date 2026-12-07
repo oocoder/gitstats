@@ -226,6 +226,28 @@ export async function resolveToken(): Promise<string> {
   );
 }
 
+export async function resolveLogin(fetcher: Fetcher): Promise<string> {
+  try {
+    const result = await new Deno.Command("gh", {
+      args: ["api", "user", "--jq", ".login"],
+      stdout: "piped",
+      stderr: "null",
+    }).output();
+    const login = new TextDecoder().decode(result.stdout).trim();
+    if (result.success && login) return login;
+  } catch { /* Report a friendly sign-in error below. */ }
+  try {
+    const response = record(await fetcher("query Login { viewer { login } }", {}), "response");
+    const data = record(response.data, "data");
+    const viewer = record(data.viewer, "viewer");
+    return string(viewer.login, "login");
+  } catch {
+    throw new Error(
+      "I could not find your GitHub login. Please sign in with gh or set GITHUB_TOKEN, then try again.",
+    );
+  }
+}
+
 export function createGitHubFetcher(token: string): Fetcher {
   return async (query, variables) => {
     const response = await fetch("https://api.github.com/graphql", {
