@@ -185,6 +185,151 @@ document.addEventListener("pointerover",e=>s(e)?on(e):off());document.addEventLi
 document.addEventListener("focusout",off)})()</script>`;
 }
 
+/** One bar segment on the share card. `color` is a CSS custom property name. */
+export interface ShareSegment {
+  label: string;
+  pct: string;
+  width: number;
+  color: string;
+}
+
+/** Everything the share card draws, as plain data. */
+export interface ShareCard {
+  brand: string;
+  hero: string;
+  heroLabel: string;
+  scale: string;
+  topLine: string;
+  linesLine: string;
+  segments: ShareSegment[];
+  footer: string;
+  alt: string;
+}
+
+const harnessColor = (key: string): string => key === "unknown" ? "--unknown" : `--h-${key}`;
+
+/** "Dec 2026", "Mar to Dec 2026" or "Mar 2025 to Dec 2026". */
+function monthRange(keys: string[], generatedAt: Date): string {
+  const name = (k: string): string => MONTHS[Number(k.slice(5, 7)) - 1] ?? k;
+  const sorted = [...keys].sort();
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  if (!first || !last) return `${MONTHS[generatedAt.getMonth()]} ${generatedAt.getFullYear()}`;
+  if (first === last) return `${name(first)} ${first.slice(0, 4)}`;
+  if (first.slice(0, 4) === last.slice(0, 4)) {
+    return `${name(first)} to ${name(last)} ${last.slice(0, 4)}`;
+  }
+  return `${name(first)} ${first.slice(0, 4)} to ${name(last)} ${last.slice(0, 4)}`;
+}
+
+/** Pure data behind the share card (no DOM). The scope is not drawn; the card stays generic. */
+export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
+  const commits = total.commits;
+  const pctOf = Number.isFinite(total.ai_pct) ? total.ai_pct : 0;
+  const hero = commits > 0 ? `${fixed(pctOf, 0)}%` : "0%";
+  const heroLabel = "AI-assisted, by commits";
+  // A weak scale line undermines the hero: show repos only when both numbers carry weight.
+  const weak = commits < 10 || total.repos < 2;
+  const scale = `${group(commits)} commit${s(commits)}` +
+    (weak ? "" : ` · ${group(total.repos)} repos`);
+  const ranked = Object.entries(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
+  const topLine = ranked.length && total.ai_commits > 0
+    ? `Top harness: ${ranked[0][0]}`
+    : "No AI-assisted commits yet";
+  const linesPct = Number.isFinite(total.ai_lines_pct) ? total.ai_lines_pct : 0;
+  const linesLine = total.lines > 0
+    ? `${group(total.lines)} line${s(total.lines)} changed, ${fixed(linesPct, 0)}% AI-assisted`
+    : "0 lines changed";
+  const segments: ShareSegment[] = [];
+  if (commits > 0) {
+    const add = (label: string, v: number, color: string): void => {
+      if (v > 0) {
+        segments.push({ label, pct: pc(v, commits), width: 100 * v / commits, color });
+      }
+    };
+    const [a, b] = ranked;
+    if (a) add(a[0], a[1], harnessColor(hKey(a[0])));
+    if (b) add(b[0], b[1], harnessColor(hKey(b[0])));
+    add("Other", Math.max(0, total.ai_commits - (a?.[1] ?? 0) - (b?.[1] ?? 0)), "--unknown");
+  }
+  const alt = `Share card. ${hero} ${heroLabel}. ${scale}. ${topLine}. ${linesLine}.`;
+  return {
+    brand: "GITSTATS",
+    hero,
+    heroLabel,
+    scale,
+    topLine,
+    linesLine,
+    segments,
+    footer: `${monthRange(Object.keys(total.month_detail), generatedAt)} · gitstats`,
+    alt,
+  };
+}
+
+/** Inline script: draws the card on an offscreen 2x canvas, copies or downloads the PNG. */
+const SHARE_SCRIPT = String
+  .raw`(()=>{const d=document,$=i=>d.getElementById(i),j=$("share-data"),c=$("sc-copy"),l=$("sc-dl"),r=$("sc-status"),k=$("sc-ctl");
+if(!j||!c||!l||!r||!k)return;let D;try{D=JSON.parse(j.textContent)}catch(e){return}
+const W=1200,H=630,S=2,M=60,CW=W-2*M,FN="gitstats-card.png";
+const draw=()=>{const cs=getComputedStyle(d.documentElement),v=n=>cs.getPropertyValue(n).trim()||cs.color,fam=getComputedStyle(d.body).fontFamily;
+const cv=d.createElement("canvas");cv.width=W*S;cv.height=H*S;cv.setAttribute("role","img");cv.setAttribute("aria-label",D.alt);
+const x=cv.getContext("2d");if(!x)return null;x.scale(S,S);x.textBaseline="alphabetic";
+const rr=(a,b,w,h,q)=>{x.beginPath();x.moveTo(a+q,b);x.arcTo(a+w,b,a+w,b+h,q);x.arcTo(a+w,b+h,a,b+h,q);x.arcTo(a,b+h,a,b,q);x.arcTo(a,b,a+w,b,q);x.closePath()};
+const put=(t,px,y,sp)=>{t.split(/(\d+)/).forEach(p=>{if(!p)return;
+if(/^\d+$/.test(p)){const w=Math.max(...[..."0123456789"].map(g=>x.measureText(g).width));for(const g of p){x.fillText(g,px+(w-x.measureText(g).width)/2,y);px+=w}}
+else if(sp){for(const g of p){x.fillText(g,px,y);px+=x.measureText(g).width+sp}}
+else{x.fillText(p,px,y);px+=x.measureText(p).width}});return px};
+x.fillStyle=v("--card");x.fillRect(0,0,W,H);
+x.fillStyle=v("--mute");x.font="600 14px "+fam;put(D.brand,M,52,3);
+x.fillStyle=v("--ink");x.font="700 130px "+fam;const hb=52+64+x.measureText("0").actualBoundingBoxAscent;put(D.hero,M,hb);
+x.font="400 23px "+fam;const lb=hb+32+x.measureText("A").actualBoundingBoxAscent;put(D.heroLabel,M,lb);
+x.fillStyle=v("--mute");x.font="400 20px "+fam;let y=lb+52;
+[D.scale,D.topLine,D.linesLine].forEach(t=>{put(t,M,y);y+=36});
+const by=y-36+40,BH=12;x.fillStyle=v("--track");rr(M,by,CW,BH,BH/2);x.fill();
+x.save();rr(M,by,CW,BH,BH/2);x.clip();let px=M;
+D.segments.forEach(g=>{const w=CW*g.width/100;x.fillStyle=v(g.color);x.fillRect(px,by,w,BH);px+=w});x.restore();
+x.font="400 14px "+fam;let lx=M;const ly=by+BH+26;
+D.segments.forEach((g,i)=>{if(i){x.fillStyle=v("--mute");lx=put(" · ",lx,ly)}
+x.fillStyle=v(g.color);rr(lx,ly-10,10,10,2);x.fill();lx+=16;x.fillStyle=v("--mute");lx=put(g.label+" "+g.pct,lx,ly)});
+x.font="400 13px "+fam;x.fillStyle=v("--mute");put(D.footer,M,H-40);return cv};
+const blob=()=>new Promise((ok,no)=>{const cv=draw();if(!cv)return no(new Error("canvas"));cv.toBlob(b=>b?ok(b):no(new Error("png")),"image/png")});
+const save=b=>{const u=URL.createObjectURL(b),a=d.createElement("a");a.href=u;a.download=FN;d.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+const say=t=>{r.textContent=t};
+const fall=p=>p.then(b=>{save(b);say("Couldn't reach the clipboard. Downloaded "+FN+" instead.")},()=>say("Couldn't make the image in this browser."));
+k.hidden=false;
+c.addEventListener("click",()=>{const p=blob();
+if(!(navigator.clipboard&&navigator.clipboard.write&&window.ClipboardItem)){fall(p);return}
+let it;try{it=new ClipboardItem({"image/png":p})}catch(e){fall(p);return}
+navigator.clipboard.write([it]).then(()=>{say("Copied. Paste it anywhere.");c.textContent="Copied";setTimeout(()=>{c.textContent="Copy image"},2000)},()=>fall(p))});
+l.addEventListener("click",e=>{e.preventDefault();blob().then(b=>{save(b);say("Downloaded "+FN+".")},()=>say("Couldn't make the image in this browser."))})})()`;
+
+/** The share card preview plus its script-revealed controls. Works with JS off. */
+function shareSection(card: ShareCard): string {
+  const segs = card.segments.map((g) =>
+    `<span class="seg" style="width:${fixed(g.width, 2)}%;background:var(${g.color})" title="${
+      esc(`${g.label} ${g.pct}`)
+    }"></span>`
+  ).join("");
+  const legend = card.segments.map((g) =>
+    `<span class="lg"><span class="sw" style="background:var(${g.color})"></span>${
+      esc(`${g.label} ${g.pct}`)
+    }</span>`
+  ).join("");
+  const data = JSON.stringify(card).replaceAll("<", "\\u003c");
+  return `<section class="card full share" aria-labelledby="sh-h"><h2 id="sh-h">Share card</h2>
+<div class="shc"><div class="shb">${esc(card.brand)}</div><div class="shh">${
+    esc(card.hero)
+  }</div><div class="shl">${esc(card.heroLabel)}</div>
+<p>${esc(card.scale)}</p><p>${esc(card.topLine)}</p><p>${esc(card.linesLine)}</p>
+<div class="stack">${segs}</div><div class="legend">${legend}</div><div class="shf">${
+    esc(card.footer)
+  }</div></div>
+<div class="shctl" id="sc-ctl" hidden><button type="button" id="sc-copy" class="shbtn">Copy image</button><a href="#" id="sc-dl" class="shbtn" download="gitstats-card.png">Download PNG</a></div>
+<p id="sc-status" role="status" aria-live="polite"></p>
+<script type="application/json" id="share-data">${data}</script>
+<script>${SHARE_SCRIPT}</script></section>`;
+}
+
 /** Renders the HTML dashboard. Port of Python `render`. */
 export function renderHtml(
   total: Totals,
@@ -335,6 +480,12 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .hless{display:flex;gap:3px;align-items:center;justify-content:flex-end;font-size:11px;color:var(--mute);margin-top:6px}.hless .hc{width:14px;min-height:0;aspect-ratio:1}
 .hless .hc{--hc:var(--mute)}
 #htip{position:fixed;inset:auto;margin:0;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:4px 8px;border-radius:6px;font-size:12px;pointer-events:none;white-space:nowrap}
+.shc{max-width:600px;border:1px solid var(--line);border-radius:12px;padding:24px 28px;font-variant-numeric:tabular-nums}
+.shb{font-size:12px;font-weight:600;letter-spacing:.2em;color:var(--mute)}.shh{font-size:64px;font-weight:700;line-height:1;margin-top:28px;letter-spacing:-.02em}
+.shl{font-size:16px;margin:12px 0 16px}.shc p{margin:0 0 4px;color:var(--mute)}.shc .stack{margin-top:20px}
+.shf{font-size:12px;color:var(--mute);margin-top:20px}.shctl{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.shctl[hidden]{display:none}
+.shbtn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 14px;cursor:pointer;text-decoration:none}
+.shbtn:hover{background:var(--track)}.shbtn:focus-visible{outline:2px solid var(--openweight);outline-offset:2px}#sc-status{min-height:1.45em;margin:8px 0 0;font-size:12.5px;color:var(--mute)}
 </style></head><body><main>
 <h1>AI Contribution</h1>
 <div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. · ${
@@ -356,6 +507,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
     pc(topH[1], total.ai_commits)
   } of AI-assisted commits</div></div>
 </div>
+${shareSection(shareCardData(total, now))}
 <div class="card full"><h2>Commits per month by model family</h2><div class="chart">${
     cols.join("")
   }</div><div class="legend">${legend}</div></div>
