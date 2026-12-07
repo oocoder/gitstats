@@ -175,6 +175,35 @@ export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
   };
 }
 
+const COPY_ICON =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
+
+/** Hover-revealed button that copies its chart card as an image (see WIDGET_SCRIPT). */
+function widgetButton(heading: string, file: string, range: string): string {
+  const label = esc(`Copy image of ${heading}`);
+  return `<button type="button" class="wbtn" hidden aria-label="${label}" title="${label}" data-file="ai-contribution-${file}.png" data-head="${
+    esc(heading)
+  }" data-range="${esc(range)}">${COPY_ICON}</button>`;
+}
+
+/** Heading of a chart card, followed by its copy button. */
+function widgetHead(heading: string, file: string, range: string): string {
+  return `<h2>${heading}</h2>${widgetButton(heading, file, range)}`;
+}
+
+/** "2026-01" -> "Jan 2026". */
+function monthLabel(k: string): string {
+  return `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
+}
+
+/** "Jan 2026 - Dec 2026" for a set of "YYYY-MM" keys; one month reads as itself. */
+function monthSpan(ks: string[]): string {
+  const s = [...ks].sort();
+  if (!s.length) return "";
+  const a = monthLabel(s[0]), b = monthLabel(s[s.length - 1]);
+  return a === b ? a : `${a} - ${b}`;
+}
+
 const UNATTR = "Unattributed";
 /** Harness -> CSS token (data-h value and --h-* var). Unlisted names get "x". */
 const HKEY: Record<string, string> = {
@@ -251,7 +280,10 @@ function harnessCards(
       }).join("")
     }</div>`
   ).join("");
-  return `<div class="card full hchart"><div class="hh"><h2>Harness usage per month</h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label></div>
+  const heading = "Harness usage per month";
+  return `<div class="card full hchart wcv"><div class="hh"><h2>${heading}</h2><span class="twrap">${
+    widgetButton(heading, "harness-by-month", monthSpan(keys))
+  }<label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label></span></div>
 <figure role="img" aria-label="Harness usage per month, stacked columns" class="hfig"><div class="chart hch">${cols}</div></figure>
 <div class="legend">${legend}</div>
 <div class="hmap"><div class="hhead">Commits per harness per month</div>${rows}
@@ -284,6 +316,75 @@ b.hidden=false;let tm;const say=t=>{m.textContent=t;clearTimeout(tm);tm=setTimeo
 const OK="Summary image copied. Paste it anywhere.",DL="Could not copy here, so I downloaded ai-contribution.png instead.",NO="Could not copy or download. Try again, or take a screenshot.";
 const dl=blob=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download="ai-contribution.png";d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
 b.addEventListener("click",()=>{let c;try{c=draw()}catch{say(NO);return}const png=new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error("toBlob")),"image/png"));const fall=()=>png.then(x=>{dl(x);say(DL)},()=>say(NO));let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}catch{w=Promise.reject()}w.then(()=>say(OK),fall)})})()`;
+
+/** Inline script: traces a chart card's plot onto a canvas, frames it with a fresh
+title and footer, then copies or downloads it. Paints only backgrounds, borders,
+radii, clipping, opacity, text and the Unknown hatch. */
+const WIDGET_SCRIPT = String
+  .raw`(()=>{const d=document,m=d.getElementById("wmsg"),bs=d.querySelectorAll(".wbtn");if(!m||!bs.length)return;
+const traceCard=(cardEl,opts)=>{const S=2,kids=[...cardEl.children].filter(e=>e.nodeType===1&&!e.matches(opts.skip));if(!kids.length)throw new Error("empty");let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;kids.forEach(e=>{const r=e.getBoundingClientRect();x0=Math.min(x0,r.left);y0=Math.min(y0,r.top);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)});if(!isFinite(x0))throw new Error("empty");const cr={left:x0,top:y0,width:x1-x0,height:y1-y0},cv=d.createElement("canvas");cv.width=Math.round(cr.width*S);cv.height=Math.round(cr.height*S);
+const x=cv.getContext("2d"),probe=d.createElement("canvas");probe.width=probe.height=1;const pr=probe.getContext("2d",{willReadFrequently:true});if(!x||!pr)throw new Error("canvas");x.scale(S,S);x.textBaseline="alphabetic";
+const skipped=[];
+const px=v=>parseFloat(v)||0,snap=v=>Math.round(v*S)/S;
+const color=c=>{pr.clearRect(0,0,1,1);pr.fillStyle="rgba(0,0,0,0)";pr.fillStyle=c;pr.fillRect(0,0,1,1);return pr.getImageData(0,0,1,1).data[3]?c:null};
+const box=r=>{const l=snap(r.left-cr.left),t=snap(r.top-cr.top);return{x:l,y:t,w:snap(r.right-cr.left)-l,h:snap(r.bottom-cr.top)-t}};
+const radii=(cs,w)=>[cs.borderTopLeftRadius,cs.borderTopRightRadius,cs.borderBottomRightRadius,cs.borderBottomLeftRadius].map(v=>{const a=v.split(" ")[0];return a.endsWith("%")?w*px(a)/100:px(a)});
+const shrink=(q,n)=>q.map(v=>Math.max(0,v-n));
+const path=(b,q)=>{x.beginPath();x.roundRect(b.x,b.y,Math.max(0,b.w),Math.max(0,b.h),q)};
+const hatch=b=>{const T=Math.round(6*Math.SQRT2*S),h=T/2,tile=d.createElement("canvas");tile.width=tile.height=T;const g=tile.getContext("2d");if(!g)return null;const v=getComputedStyle(d.documentElement);
+g.fillStyle=v.getPropertyValue("--track").trim();g.fillRect(0,0,T,T);g.fillStyle=v.getPropertyValue("--unknown").trim();
+[[[0,0],[h,0],[0,h]],[[T,0],[T,h],[h,T],[0,T]]].forEach(p=>{g.beginPath();p.forEach(([a,c],i)=>i?g.lineTo(a,c):g.moveTo(a,c));g.closePath();g.fill()});
+const p=x.createPattern(tile,"repeat");if(p)p.setTransform(new DOMMatrix().translate(b.x,b.y).scale(1/S));return p};
+const paint=(cs,b)=>{if(b.w<=0||b.h<=0)return;const q=radii(cs,b.w),bg=color(cs.backgroundColor);
+if(bg){x.fillStyle=bg;path(b,q);x.fill()}
+const bi=cs.backgroundImage;if(bi&&bi!=="none"){if(bi.startsWith("repeating-linear-gradient(")){const p=hatch(b);if(p){x.fillStyle=p;path(b,q);x.fill()}}else{skipped.push(bi)}}
+const w=[px(cs.borderTopWidth),px(cs.borderRightWidth),px(cs.borderBottomWidth),px(cs.borderLeftWidth)];if(!w.some(n=>n>0))return;
+const cols=[cs.borderTopColor,cs.borderRightColor,cs.borderBottomColor,cs.borderLeftColor],bc=color(cols[w.findIndex(n=>n>0)]);if(!bc)return;
+if(w.every(n=>n===w[0])&&cols.every(c=>c===cols[0])){const n=w[0];x.strokeStyle=bc;x.lineWidth=n;path({x:b.x+n/2,y:b.y+n/2,w:b.w-n,h:b.h-n},shrink(q,n/2));x.stroke();return}
+x.fillStyle=bc;path(b,q);x.roundRect(b.x+w[3],b.y+w[0],Math.max(0,b.w-w[3]-w[1]),Math.max(0,b.h-w[0]-w[2]),shrink(q,Math.max(...w)));x.fill("evenodd")};
+const transform=(t,k)=>k==="uppercase"?t.toUpperCase():k==="lowercase"?t.toLowerCase():k==="capitalize"?t.replace(/(^|\s)(\S)/g,(_,a,c)=>a+c.toUpperCase()):t;
+const setFont=cs=>{x.font=[cs.fontStyle,cs.fontVariant==="small-caps"?"small-caps":"normal",cs.fontWeight,cs.fontSize,cs.fontFamily].join(" ");x.letterSpacing=cs.letterSpacing==="normal"?"0px":cs.letterSpacing;x.wordSpacing=cs.wordSpacing==="normal"?"0px":cs.wordSpacing};
+const write=(t,a,y,cs)=>{if(!cs.fontVariantNumeric.includes("tabular-nums")){x.fillText(t,a,y);return}
+const dw=Math.max(...[..."0123456789"].map(g=>x.measureText(g).width));t.split(/(\d)/).forEach(p=>{if(!p)return;const digit=/^\d$/.test(p),w=x.measureText(p).width;x.fillText(p,digit?a+(dw-w)/2:a,y);a+=digit?dw:w})};
+const text=(node,el,cs,alpha)=>{const raw=node.textContent||"";if(!/\S/.test(raw))return;const fill=color(cs.color);if(!fill)return;
+const range=d.createRange();range.selectNodeContents(node);
+const rects=()=>[...range.getClientRects()].filter(r=>r.width>0);
+const span=(a,b)=>{range.setStart(node,a);range.setEnd(node,b);return rects()};
+const first=raw.search(/\S/),last=raw.trimEnd().length,lines=[];
+if(span(first,last).length>1){let a=first;while(a<last){let lo=a+1,hi=last;while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(span(a,mid).length>1)hi=mid-1;else lo=mid}lines.push([a,lo]);a=lo;while(a<last&&/\s/.test(raw[a]))a++}}else{lines.push([first,last])}
+setFont(cs);x.fillStyle=fill;x.globalAlpha=alpha;
+lines.forEach(([a,b])=>{const part=raw.slice(a,b).trimEnd();if(!part)return;const r=span(a,a+part.length)[0];if(!r)return;
+let t=transform(part.replace(/\s+/g," "),cs.textTransform);const lx=r.left-cr.left,m0=x.measureText(t),y=r.bottom-cr.top-(m0.fontBoundingBoxDescent??px(cs.fontSize)*.22);
+let clip=null;if(cs.overflowX!=="visible"&&cs.display!=="inline"){const er=el.getBoundingClientRect(),left=er.left+px(cs.borderLeftWidth)+px(cs.paddingLeft),width=er.width-px(cs.borderLeftWidth)-px(cs.borderRightWidth)-px(cs.paddingLeft)-px(cs.paddingRight);
+if(r.right>left+width+.5){clip={x:left-cr.left,y:r.top-cr.top,w:width,h:r.height};if(cs.textOverflow==="ellipsis"){const max=left+width-r.left;while(t&&x.measureText(t+"…").width>max)t=t.slice(0,-1);t+="…"}}}
+if(clip){x.save();path(clip,0);x.clip()}write(t,lx,y,cs);if(clip)x.restore()})};
+const walk=(el,alpha)=>{if(el.matches(".wbtn,.tgl,#htip"))return;const cs=getComputedStyle(el);if(cs.display==="none")return;
+const a=alpha*(cs.opacity===""?1:Number(cs.opacity)),shown=cs.visibility==="visible",b=box(el.getBoundingClientRect());
+if(shown){x.globalAlpha=a;paint(cs,b)}
+const clips=cs.display!=="inline"&&(cs.overflowX!=="visible"||cs.overflowY!=="visible");
+if(clips){const l=px(cs.borderLeftWidth),t=px(cs.borderTopWidth);x.save();path({x:b.x+l,y:b.y+t,w:el.clientWidth,h:el.clientHeight},shrink(radii(cs,b.w),Math.max(l,t)));x.clip()}
+el.childNodes.forEach(n=>{if(n.nodeType===1)walk(n,a);else if(n.nodeType===3&&shown)text(n,el,cs,a)});
+if(clips)x.restore()};
+kids.forEach(e=>walk(e,1));
+if(skipped.length)console.warn("gitstats: background images left out of the copied image",skipped);
+return cv};
+let tm;const say=(btn,t)=>{m.style.left="0px";m.textContent=t;const r=btn.getBoundingClientRect();m.style.left=Math.max(4,r.right-m.offsetWidth)+scrollX+"px";m.style.top=r.bottom+6+scrollY+"px";clearTimeout(tm);tm=setTimeout(()=>{m.textContent=""},6000)};
+const OK="Chart image copied. Paste it anywhere.",NO="Could not copy or download. Try again, or take a screenshot.";
+const dl=(blob,name)=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download=name;d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
+const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
+const hs=card.querySelector("#hshare"),suf=hs&&hs.checked?" · share of month":"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
+g.fillStyle=tok("--card");g.beginPath();g.roundRect(0,0,fw,fh,12);g.fill();
+const fam=hc.fontFamily,fs=30,ls=q(hc.letterSpacing)*(fs/(q(hc.fontSize)||13));let head=(b.dataset.head||"").trim();if(hc.textTransform==="uppercase")head=head.toUpperCase();const cw=fw-m*2;
+g.letterSpacing=ls+"px";g.font="700 "+fs+"px "+fam;const w1=g.measureText(head).width;g.letterSpacing="0px";g.font="500 15px "+fam;const w2=suf?g.measureText(suf).width+8:0;
+let f2=fs;if(w1+w2>cw&&w1>0)f2=Math.max(11,Math.floor(fs*cw/(w1+w2)));g.letterSpacing=ls*(f2/fs)+"px";g.font="700 "+f2+"px "+fam;const tw1=g.measureText(head).width;
+g.fillStyle=hc.color;g.fillText(head,m,m+f2-8);g.letterSpacing="0px";g.font="500 15px "+fam;g.fillStyle=tok("--mute");if(suf)g.fillText(suf,m+tw1+8,m+f2-8);
+g.drawImage(t,m,tB,tw,th);
+const fy=fh-m+4;g.fillStyle=tok("--line");g.fillRect(m,fy-16,fw-2*m,1);g.fillStyle=tok("--mute");g.letterSpacing="1.5px";g.font="600 12px "+fam;g.fillText("GITSTATS",m,fy);
+if(b.dataset.range){g.letterSpacing="0px";g.font="400 12px "+fam;const rw=g.measureText(b.dataset.range).width;g.fillText(b.dataset.range,fw-m-rw,fy)}return c2};
+bs.forEach(b=>{const card=b.closest(".wcv"),name=b.dataset.file;if(!card||!name)return;b.hidden=false;
+b.addEventListener("click",()=>{let c;try{c=exportCard(card,b)}catch{say(b,NO);return}
+const png=new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error("toBlob")),"image/png"));const fall=()=>png.then(x=>{dl(x,name);say(b,"Could not copy here, so I downloaded "+name+" instead.")}).catch(()=>say(b,NO));
+let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}catch{w=Promise.reject()}w.then(()=>say(b,OK),fall)})})})()`;
 
 /** Renders the HTML dashboard. Port of Python `render`. */
 export function renderHtml(
@@ -319,6 +420,8 @@ export function renderHtml(
     keys.push(cur);
     cur = prevMonth(cur);
   }
+  const winRange = monthSpan(keys);
+  const lifeRange = monthSpan(Object.keys(total.month_detail));
   const months = keys.map((
     k,
   ): [string, Record<string, number>] => [k, bm[k] ?? {}]);
@@ -422,7 +525,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
 .tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--openweight)}
 .hchart:has(#hshare:checked) .hseg{height:var(--s)}.hchart:has(#hshare:checked) .hbar{height:100%}
-@media (prefers-reduced-motion:no-preference){.hseg{transition:height .2s ease}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}}
+@media (prefers-reduced-motion:no-preference){.hseg{transition:height .2s ease}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}.wbtn{transition:opacity .15s ease}}
 .hchart:has([data-h]:hover) [data-h]{opacity:.25}.hchart:has([data-h]:focus-visible) [data-h]{opacity:.25}
 .hchart:has([data-h=claude]:is(:hover,:focus-visible)) [data-h=claude],.hchart:has([data-h=codex]:is(:hover,:focus-visible)) [data-h=codex],.hchart:has([data-h=ollamapi]:is(:hover,:focus-visible)) [data-h=ollamapi],.hchart:has([data-h=pi]:is(:hover,:focus-visible)) [data-h=pi],.hchart:has([data-h=cursor]:is(:hover,:focus-visible)) [data-h=cursor],.hchart:has([data-h=dsf]:is(:hover,:focus-visible)) [data-h=dsf],.hchart:has([data-h=pensi]:is(:hover,:focus-visible)) [data-h=pensi],.hchart:has([data-h=unknown]:is(:hover,:focus-visible)) [data-h=unknown],.hchart:has([data-h=unattr]:is(:hover,:focus-visible)) [data-h=unattr],.hchart:has([data-h=x]:is(:hover,:focus-visible)) [data-h=x]{opacity:1}
 .hseg:hover,.hseg:focus-visible{background:color-mix(in oklch,var(--hc) 80%,var(--ink))}
@@ -440,9 +543,14 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .sharebtn{position:absolute;top:0;right:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
 .sharebtn[hidden]{display:none}.mast:hover .sharebtn,.sharebtn:focus-visible{opacity:1;pointer-events:auto}.mast:hover .sharebtn{transition-delay:.15s}.sharebtn:hover{color:var(--ink);border-color:var(--mute)}.sharebtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s}.sharebtn:focus-visible{outline:2px solid var(--openweight);outline-offset:1px}.sharebtn svg{width:16px;height:16px;display:block}
 .sharemsg{position:absolute;top:34px;right:0;max-width:min(320px,100%);font-size:12px;line-height:1.45;color:var(--ink)}.sharemsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
+.wcv{position:relative}.twrap{display:inline-flex;position:relative}
+.wbtn{position:absolute;top:11px;right:18px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
+.twrap .wbtn{top:50%;right:100%;margin:-14px 8px 0 0}
+.wbtn[hidden]{display:none}.wcv:has(>h2:hover,>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}.wbtn:hover{opacity:1;pointer-events:auto;color:var(--ink);border-color:var(--mute)}.wcv .wbtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s;outline:2px solid var(--openweight);outline-offset:1px}.wbtn svg{width:16px;height:16px;display:block}
+#wmsg{position:absolute;left:0;top:0;margin:0;max-width:320px;font-size:12px;line-height:1.45;color:var(--ink)}#wmsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 </style></head><body><main>
 <header class="mast"><h1>AI Contribution</h1>
-<button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg></button>
+<button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
 <div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. · ${
     esc(scope)
@@ -463,25 +571,27 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
     pc(topH[1], total.ai_commits)
   } of AI-assisted commits</div></div>
 </div>
-<div class="card full"><h2>Commits per month by model family</h2><div class="chart">${
-    cols.join("")
-  }</div><div class="legend">${legend}</div></div>
+<div class="card full wcv">${
+    widgetHead("Commits per month by model family", "family-by-month", winRange)
+  }<div class="chart">${cols.join("")}</div><div class="legend">${legend}</div></div>
 ${harnessCards(total, keys)}
 <div class="card full"><h2>Month by month</h2><div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div>
 <div class="note" style="margin-top:12px"><p><b>How to read it.</b></p><p>AI by commits is how often you delegate. AI by lines is how much of the changed code flows through agents.
 </p><p>An unattributed commit has no co-author line and no surviving log match. It is one of three things: your own hand edit, an agent whose log expired, or a harness that never wrote the line. Claude Code keeps logs about 30 days. Your prompts to agents never appear in git.
 </p><p>When AI lines run above AI commits and unattributed shrinks, agents are building and you're steering. Compare month to month. The lifetime totals above can't show a trend.</p></div></div>
-<div class="card full"><h2>Model family share: commits vs lines changed</h2>
+<div class="card full wcv">${
+    widgetHead("Model family share: commits vs lines changed", "family-share", lifeRange)
+  }
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${
     stack(total.lines_by_family, total.lines)
   }</div><div class="legend">${legend}</div></div>
 <div class="grid2">
-<div class="card"><h2>By harness (AI commits)</h2>${
+<div class="card wcv">${widgetHead("By harness (AI commits)", "by-harness", lifeRange)}${
     bars(total.by_harness, total.ai_commits, 12, "bar", (h) => hKey(h))
   }</div>
-<div class="card"><h2>Top models (AI commits)</h2>${
+<div class="card wcv">${widgetHead("Top models (AI commits)", "top-models", lifeRange)}${
     bars(
       total.by_harness_model,
       total.ai_commits,
@@ -496,7 +606,7 @@ ${harnessCards(total, keys)}
 <div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
   } lines in one commit (generated files or data).</p><p>Inferred commits had a missing or unknown label. Their harness and model come from the agent's own session logs. The index rebuilds on every run.</p><p>Unknown means no label and no log evidence. It shrinks as new commits follow the convention. See the note under Month by month for unattributed commits.</p></div>
-</main><script type="application/json" id="sharedata">${
+</main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
     JSON.stringify(shareCardData(total, now)).replaceAll("<", "\\u003c")
-  }</script><script>${SHARE_SCRIPT}</script></body></html>`;
+  }</script><script>${SHARE_SCRIPT}</script><script>${WIDGET_SCRIPT}</script></body></html>`;
 }
