@@ -158,7 +158,10 @@ dashboard, incrementally: a few minutes once, seconds after.
 - **Dashboard chrome (remote pages only)**: a small LOCAL/GITHUB badge and a sync receipt under the
   header ("Last synced Dec 7, 2026 at 2:02 PM. Checked 42 repos. Added 37 new commits. 18,167
   already saved."). The scope line reads `GitHub sync · default branches` and names no folders or
-  accounts. Local pages stay byte-identical (no badge, no receipt).
+  accounts. Local pages stay byte-identical (no badge, no receipt). **Overruled 2026-12-07 after
+  shipping:** the badge and the receipt were chrome, not facts, and both were removed. The remote
+  page now carries only the footnote below, plus a caveat line when a sync could not finish. The CLI
+  keeps its own operational progress lines.
 - **Footnote on remote pages** (reworded after the inference correction): one line at the bottom:
   "In GitHub mode, commits are counted on default branches only, and line counts include lockfiles
   and other generated files that local mode filters out." The share card still draws no scope.

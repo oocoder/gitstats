@@ -86,7 +86,7 @@ the page's script runs). Every widget card (five charts plus the Month by month 
 carries the same button pinned to the right end of its heading row: it traces the card's live
 contents, frames the crop with a fresh title and a slim gitstats footer showing the months covered,
 and copies that as an image. The monthly charts span one year, the same window the Month by month
-table shows. The table exports skip the reading note under Month by month.
+table shows. The table exports skip the column note under Month by month.
 
 Gaps: DSF resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their own
 settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent was
@@ -134,8 +134,8 @@ flowchart LR
 
 ## Status
 
-- v0.4.0 tagged. The v0.5.0 GitHub-default CLI is under development. MIT licensed; the repository
-  visibility flip is still pending on github.com/oocoder/gitstats.
+- v0.5.0 tagged: GitHub sync is the default, `--local [DIR]` the focused scan, attribution is
+  trailer-only and deterministic. MIT licensed; public at github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 
 ## Open items
