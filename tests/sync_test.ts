@@ -1,9 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { Fetcher } from "../src/github.ts";
 import { syncRemote } from "../src/sync.ts";
-import type { SessionIndex } from "../src/index.ts";
 
-const index: SessionIndex = { lookup: () => null };
 const email = "me@example.test";
 function repo(id: string, name = "me/project", head = "h1"): unknown {
   return {
@@ -63,7 +61,7 @@ async function setup(): Promise<{ path: string; close: () => Promise<void> }> {
   const dir = await Deno.makeTempDir({ prefix: "gitstats-sync-" });
   return { path: `${dir}/cache.json`, close: () => Deno.remove(dir, { recursive: true }) };
 }
-const opts = { emails: [email], authorRe: new RegExp(email, "i"), index };
+const opts = { emails: [email], authorRe: new RegExp(email, "i") };
 
 Deno.test("first sync writes commits; unchanged head skips history calls", async () => {
   const t = await setup();
@@ -75,10 +73,10 @@ Deno.test("first sync writes commits; unchanged head skips history calls", async
           ? listing([repo("id")])
           : (histories++, history([commit("a")], 1)),
       );
-    const first = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const first = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(first.rows.length, 1);
     assertEquals(histories, 1);
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(histories, 1);
   } finally {
     await t.close();
@@ -102,11 +100,11 @@ Deno.test("fast forward stops on the first all cached page", async () => {
           : history([commit("old")], 3),
       );
     };
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     initial = false;
     head = "h2";
     calls = 0;
-    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(calls, 2);
     assertEquals(result.receipt.added, 2);
     // The cached tail survives the fast forward, not just the new commits.
@@ -132,10 +130,10 @@ Deno.test("force push replaces history instead of appending", async () => {
             ),
           ),
       );
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     rewritten = true;
     head = "h2";
-    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     // No page is cached, so the walk exhausts and replaces: ghosts are gone.
     assertEquals(result.rows.map((r) => r.sha).sort(), ["x", "y"]);
   } finally {
@@ -161,11 +159,11 @@ Deno.test("a shrunk history above the stop triggers a full rewalk", async () => 
               ),
             )),
       );
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     shrunk = true;
     head = "h2";
     walks = 0;
-    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     // First walk stops on the all cached page, sees the shrunken count, walks again.
     assertEquals(walks, 2);
     assertEquals(result.rows.map((r) => r.sha), ["c"]);
@@ -184,9 +182,9 @@ Deno.test("a merge only head change keeps the cache intact", async () => {
           ? listing([repo("id", "me/project", head)])
           : Promise.resolve(history([commit("c")], 1)),
       );
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     head = "h2";
-    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(result.rows.map((r) => r.sha), ["c"]);
     assertEquals(result.receipt.added, 0);
     const saved = await Deno.readTextFile(t.path);
@@ -207,7 +205,7 @@ Deno.test("a commit shared by two repos counts once", async () => {
             history([commit("shared"), commit(v.name === "first" ? "x" : "y")], 2),
           ),
       );
-    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(result.rows.map((r) => r.sha).sort(), ["shared", "x", "y"]);
     assertEquals(Object.keys(result.per).length, 2);
   } finally {
@@ -223,13 +221,13 @@ Deno.test("renamed repository keeps cache identity and removed listing drops it"
       q.includes("query Repositories")
         ? Promise.resolve(listing(include ? [repo("stable", name)] : []))
         : (calls++, Promise.resolve(history([commit("a")], 1)));
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     name = "me/new";
-    const renamed = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const renamed = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(renamed.repos[0].name, name);
     assertEquals(calls, 1);
     include = false;
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     const text = await Deno.readTextFile(t.path);
     assertEquals(text.includes("stable"), false);
   } finally {
@@ -248,13 +246,13 @@ Deno.test("502 keeps cache and returns a shortfall; a later run succeeds", async
       if (fail) return Promise.reject(new Error("502 server error"));
       return Promise.resolve(history([commit("a")], 1));
     };
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     fail = true;
-    const partial = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const partial = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(partial.rows.length, 1);
     assertEquals(typeof partial.receipt.shortfall, "string");
     fail = false;
-    const done = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const done = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(done.rows.length, 1);
   } finally {
     await t.close();
@@ -272,9 +270,9 @@ Deno.test("rate limit is reported without losing cache; version mismatch reloads
       if (limited) return Promise.reject(new Error("429 rate limit"));
       return Promise.resolve(history([commit("a")], 1));
     };
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     limited = true;
-    const partial = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    const partial = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(partial.rows.length, 1);
     assertEquals(typeof partial.receipt.shortfall, "string");
     const data = JSON.parse(await Deno.readTextFile(t.path)) as { version: number };
@@ -286,7 +284,7 @@ Deno.test("rate limit is reported without losing cache; version mismatch reloads
       calls.push(q);
       return Promise.resolve(q.includes("query Repositories") ? listing([]) : history([], 0));
     };
-    await syncRemote(fresh, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(fresh, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(calls.filter((q) => q.includes("query History")).length, 0);
   } finally {
     await t.close();
@@ -298,7 +296,7 @@ Deno.test("atomic cache write leaves no temporary files", async () => {
   try {
     const f: Fetcher = (q) =>
       Promise.resolve(q.includes("query Repositories") ? listing([]) : history([], 0));
-    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe, index);
+    await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(
       (await Array.fromAsync(Deno.readDir(t.path.slice(0, t.path.lastIndexOf("/")))).then((x) =>
         x.map((e) => e.name)

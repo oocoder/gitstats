@@ -7,7 +7,6 @@ export interface CommitRow {
   ai: Attribution[];
   month: string; // YYYY-MM
   lines: number;
-  inferred: boolean;
 }
 
 export interface MonthDetail {
@@ -21,7 +20,6 @@ export interface MonthDetail {
 export interface Summary {
   commits: number;
   ai_commits: number;
-  inferred: number;
   ai_pct: number;
   lines: number;
   ai_lines: number;

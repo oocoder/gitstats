@@ -1,6 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@^1";
 import { authorEmails, repoCommits, repoLines } from "../src/git.ts";
-import type { SessionIndex } from "../src/index.ts";
 
 function run(cwd: string, args: string[]): void {
   const result = new Deno.Command("git", {
@@ -47,8 +46,7 @@ Deno.test("repoCommits parses trailers, old literal newlines, months, and change
     "c.ts",
     "four\nfive\n",
   );
-  const index: SessionIndex = { lookup: () => null };
-  const rows = repoCommits(dir, /^fixture@example\.com$/i, undefined, index);
+  const rows = repoCommits(dir, /^fixture@example\.com$/i, undefined);
   const bySha = new Map(rows.map((row) => [row.sha, row]));
   assertEquals(rows.length, 3);
   assertEquals(bySha.get(aiSha)?.ai, [["Claude", "opus 5.5"]]);

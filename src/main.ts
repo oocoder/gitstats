@@ -1,7 +1,6 @@
 /** gitstats: sync GitHub history by default, or scan local repos with --local. */
 import { dirname, fromFileUrl, resolve } from "jsr:@std/path@^1";
 import { tmpdir } from "node:os";
-import { buildSessionIndex, INDEX_PATH, loadSessionIndex } from "./index.ts";
 import { collect } from "./collect.ts";
 import { authorEmails, defaultAuthorRegex, findRepos } from "./git.ts";
 import { summarize } from "./summarize.ts";
@@ -78,8 +77,9 @@ The dashboard lands in ${DEFAULT_DASHBOARD}; the cache is kept under the OS temp
 
 A commit counts when its author email matches ~/.config/gitstats/authors.txt
 (GITSTATS_AUTHORS overrides the path). Its Co-Authored-By: <harness>
-(<model>) trailer names the harness and model. Missing labels are inferred from
-Claude Code, Codex and pi session logs. GitHub mode reads from GitHub; it does
+(<model>) trailer names the harness and model. The utility reports what the
+trailers say and never guesses; a commit with no line stays Unattributed.
+GitHub mode reads from GitHub; it does
 not upload anything.
 
   -h, --help        show this help
@@ -91,7 +91,6 @@ export interface CliIo {
   liveProgress?: (text: string) => void;
   err: (text: string) => void;
   open?: (file: string) => void;
-  buildIndex?: () => void;
   dashboardFile?: string;
   authorRegex?: () => Promise<string>;
   authorEmails?: () => Promise<string[]>;
@@ -107,7 +106,6 @@ export const stdIo: CliIo = {
   open: (file) => {
     new Deno.Command("open", { args: [file], stdout: "null", stderr: "null" }).outputSync();
   },
-  buildIndex: () => buildSessionIndex(),
 };
 
 export async function run(argv: readonly string[], io: CliIo): Promise<number> {
@@ -126,7 +124,6 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   }
   const progress = io.progress ?? io.out;
   const output = io.dashboardFile ?? DEFAULT_DASHBOARD;
-  const indexProgress = "I'm building the session log index. This can take a little while.";
   if (parsed.mode === "local") {
     try {
       if (!(await Deno.stat(parsed.dir)).isDirectory) throw new Error("not a directory");
@@ -139,23 +136,18 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     const home = Deno.env.get("HOME") ?? "";
     const absDir = resolve(parsed.dir);
     const scope = home && absDir.startsWith(`${home}/`) ? `~${absDir.slice(home.length)}` : absDir;
-    progress(indexProgress);
-    (io.buildIndex ?? (() => buildSessionIndex()))();
     const repos = findRepos(parsed.dir);
     const found = `Found ${repos.length} ${repos.length === 1 ? "repo" : "repos"} under ${scope}.`;
     progress(repos.length ? `${found} Reading your commit history.` : found);
     const { rows, per } = collect(
       repos,
       new RegExp(await (io.authorRegex ? io.authorRegex() : defaultAuthorRegex()), "i"),
-      loadSessionIndex(INDEX_PATH),
       progress,
     );
     const total: Totals = { ...summarize(rows), repos: Object.keys(per).length };
     await Deno.mkdir(dirname(output), { recursive: true });
     await Deno.writeTextFile(output, renderHtml(total, per));
   } else {
-    progress(indexProgress);
-    (io.buildIndex ?? (() => buildSessionIndex()))();
     try {
       progress("First sync takes a few minutes. Later syncs take seconds.");
       const emails = await (io.authorEmails ? io.authorEmails() : authorEmails());
@@ -171,13 +163,15 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
         login,
         emails,
         authorRe,
-        loadSessionIndex(INDEX_PATH),
         (checked, added) =>
           live(`Syncing from GitHub... ${checked} repos checked, ${added} new commits found.`),
       );
       const total: Totals = { ...summarize(remote.rows), repos: Object.keys(remote.per).length };
       await Deno.mkdir(dirname(output), { recursive: true });
-      await Deno.writeTextFile(output, renderHtml(total, remote.per, remote.receipt));
+      await Deno.writeTextFile(
+        output,
+        renderHtml(total, remote.per, { shortfall: remote.receipt.shortfall }),
+      );
       if (io.liveProgress) io.liveProgress("\n");
       io.out(
         remote.receipt.cached === 0

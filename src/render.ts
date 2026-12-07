@@ -102,11 +102,9 @@ export interface ShareSegment {
   color: string;
 }
 
+/** Remote-page chrome. The page shows the mode badge and the footnote
+ * always; the caveat line only when a sync could not finish. */
 export interface RemoteChrome {
-  syncedAt: string;
-  checked: number;
-  added: number;
-  cached: number;
   shortfall?: string;
 }
 
@@ -501,19 +499,9 @@ export function renderHtml(
     pad2(now.getHours())
   }:${pad2(now.getMinutes())}`;
   const remoteChrome = chrome
-    ? `\n<div class="mode">GITHUB</div><div class="receipt">Last synced ${
-      esc(
-        new Date(chrome.syncedAt).toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        }),
-      )
-    }. Checked ${group(chrome.checked)} repos. Added ${group(chrome.added)} new commits. ${
-      group(chrome.cached)
-    } already saved.${chrome.shortfall ? ` ${esc(chrome.shortfall)}` : ""}</div>`
+    ? `\n<div class="mode">GITHUB</div>${
+      chrome.shortfall ? `<div class="receipt">${esc(chrome.shortfall)}</div>` : ""
+    }`
     : "";
   const remoteFootnote = chrome
     ? `<p class="remote-footnote">In GitHub mode, commits are counted on default branches only, and line counts include lockfiles and other generated files that local mode filters out.</p>\n`
@@ -595,16 +583,14 @@ ${
 <header class="mast"><h1>AI Contribution</h1>
 <button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
-<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent you paired with: Claude, Codex, pi. Generated ${gen}.</div></header>${remoteChrome}
+<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent tool the line names: Claude, Codex, pi. Generated ${gen}.</div></header>${remoteChrome}
 <div class="kpis">
 <div class="card"><div class="k">${
     group(total.commits)
   }</div><div class="kl">commits across ${total.repos} repos</div></div>
 <div class="card"><div class="k">${
     fixed(total.ai_pct, 0)
-  }%</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)} commits; ${
-    group(total.inferred)
-  } inferred from logs)</div></div>
+  }%</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)} commits)</div></div>
 <div class="card"><div class="k">${
     fixed(total.ai_lines_pct, 0)
   }%</div><div class="kl">AI-assisted, by lines changed (${group(total.lines)} lines)</div></div>
@@ -620,9 +606,8 @@ ${harnessCards(total, keys)}
     widgetRow("Month by month", "month-by-month", winRange)
   }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div>
-<div class="note" style="margin-top:12px"><p><b>How to read it.</b></p><p>AI by commits is how often you delegate. AI by lines is how much of the changed code flows through agents.
-</p><p>An unattributed commit has no co-author line and no surviving log match. It is one of three things: your own hand edit, an agent whose log expired, or a harness that never wrote the line. Claude Code keeps logs about 30 days. Your prompts to agents never appear in git.
-</p><p>When AI lines run above AI commits and unattributed shrinks, agents are building and you're steering. Compare month to month. The lifetime totals above can't show a trend.</p></div></div>
+<div class="note" style="margin-top:12px"><p><b>What the columns are.</b></p><p>AI by commits is the share of commits carrying an AI co-author line. AI by lines is the share of changed lines carried by those commits.
+</p><p>Attributed means a recognized Co-Authored-By line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility reports what commit trailers say. It does not guess.</p></div></div>
 <div class="card full wcv">${
     widgetRow("Model family share: commits vs lines changed", "family-share", lifeRange)
   }
@@ -650,7 +635,7 @@ ${harnessCards(total, keys)}
 <tbody>${repoRows.join("")}</tbody></table></div></div>
 <div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
-  } lines in one commit (generated files or data).</p><p>Inferred commits had a missing or unknown label. Their harness and model come from the agent's own session logs. The index rebuilds on every run.</p><p>Unknown means no label and no log evidence. It shrinks as new commits follow the convention. See the note under Month by month for unattributed commits.</p></div>
+  } lines in one commit (generated files or data).</p><p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p></div>
 ${remoteFootnote}</main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
     JSON.stringify(shareCardData(total, now)).replaceAll("<", "\\u003c")
   }</script><script>${SHARE_SCRIPT}</script><script>${WIDGET_SCRIPT}</script></body></html>`;

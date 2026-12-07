@@ -4,7 +4,6 @@ import { HISTORY_QUERY, REPOSITORIES_QUERY } from "./github.ts";
 import type { Fetcher, RepoMeta } from "./github.ts";
 import type { Collection } from "./collect.ts";
 import { analyzeCommit } from "./commit.ts";
-import type { SessionIndex } from "./index.ts";
 import { summarize } from "./summarize.ts";
 import type { CommitRow, Summary } from "./types.ts";
 
@@ -133,7 +132,6 @@ export async function syncRemote(
   login: string,
   emails: readonly string[],
   authorRe: RegExp,
-  index: SessionIndex,
   onProgress?: (checked: number, added: number) => void,
 ): Promise<RemoteCollection> {
   const old = await loadSyncCache(cachePath, login);
@@ -232,7 +230,7 @@ export async function syncRemote(
     }
     // Same cross-repo dedupe as the local scan: one commit, one count, even
     // when a fork repeats its upstream's history.
-    const fresh = raw.map((c) => analyzeCommit(c, authorRe, index)).filter(
+    const fresh = raw.map((c) => analyzeCommit(c, authorRe)).filter(
       (r): r is CommitRow => r !== null && !seen.has(r.sha),
     );
     for (const row of fresh) seen.add(row.sha);

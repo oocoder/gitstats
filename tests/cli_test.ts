@@ -14,14 +14,12 @@ const capture = (): {
   events: string[];
   errs: string[];
   opened: string[];
-  readonly indexed: number;
 } => {
   const lines: string[] = [],
     progress: string[] = [],
     events: string[] = [],
     errs: string[] = [],
     opened: string[] = [];
-  const state = { indexed: 0 };
   return {
     io: {
       out: (t) => {
@@ -34,7 +32,6 @@ const capture = (): {
       },
       err: (t) => errs.push(t),
       open: (f) => opened.push(f),
-      buildIndex: () => state.indexed++,
       authorRegex: () => Promise.resolve(".*"),
     },
     lines,
@@ -42,9 +39,6 @@ const capture = (): {
     events,
     errs,
     opened,
-    get indexed() {
-      return state.indexed;
-    },
   };
 };
 
@@ -100,13 +94,11 @@ Deno.test("run: usage error goes to stderr with exit 2", async () => {
   assertStringIncludes(errs[0], "CLI_USAGE");
 });
 
-Deno.test("run: missing scan dir fails fast, no index build, no empty dashboard", async () => {
-  const c = capture();
-  const { io, lines, errs } = c;
+Deno.test("run: missing scan dir fails fast, no empty dashboard", async () => {
+  const { io, lines, errs } = capture();
   const missing = "/no-such-dir-gitstats-test";
   assertEquals(await run(["--local", missing], io), EXIT_USAGE);
   assertEquals(lines.length, 0);
-  assertEquals(c.indexed, 0);
   assertStringIncludes(errs[0], `no such directory: ${missing}`);
 });
 
@@ -134,9 +126,7 @@ Deno.test("run: dashboard from a fixture repo — write, no real open", async ()
   const { io, lines, progress, events, opened } = c;
   Object.defineProperty(io, "dashboardFile", { value: out });
   assertEquals(await run(["--local", root], io), 0);
-  assertEquals(c.indexed, 1);
   assertEquals(progress, [
-    "I'm building the session log index. This can take a little while.",
     `Found 1 repo under ${root}. Reading your commit history.`,
     `Reading fixture (1/1).`,
   ]);
@@ -161,10 +151,7 @@ Deno.test("run: progress reports an empty repo list", async () => {
   const { io, progress } = c;
   Object.defineProperty(io, "dashboardFile", { value: `${root}/dashboard.html` });
   assertEquals(await run(["--local", root], io), 0);
-  assertEquals(progress, [
-    "I'm building the session log index. This can take a little while.",
-    `Found 0 repos under ${root}.`,
-  ]);
+  assertEquals(progress, [`Found 0 repos under ${root}.`]);
   Deno.removeSync(root, { recursive: true });
 });
 
@@ -234,8 +221,10 @@ Deno.test("run: remote sync writes chrome; local render has none", async () => {
   assertEquals(await run([], io), 0);
   const remoteHtml = Deno.readTextFileSync(output);
   assertStringIncludes(remoteHtml, 'class="mode">GITHUB</div>');
-  assertStringIncludes(remoteHtml, "Last synced");
-  assertStringIncludes(remoteHtml, "Checked 1 repos. Added 1 new commits. 0 already saved.");
+  // No cache bookkeeping on the page: the badge and the footnote carry the
+  // provenance facts, and the receipt line only appears for a data caveat.
+  assertEquals(remoteHtml.includes("already saved"), false);
+  assertEquals(remoteHtml.includes("Checked "), false);
   assertStringIncludes(remoteHtml, "commits are counted on default branches only");
 
   const localRoot = `${root}/local`;
@@ -243,7 +232,6 @@ Deno.test("run: remote sync writes chrome; local render has none", async () => {
   const localIo = capture().io;
   Object.assign(localIo, {
     dashboardFile: `${root}/local.html`,
-    buildIndex: () => undefined,
     authorRegex: () => Promise.resolve(".*"),
   });
   assertEquals(await run(["--local", localRoot], localIo), 0);

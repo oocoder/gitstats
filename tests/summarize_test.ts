@@ -7,30 +7,22 @@ const row = (
   ai: [string, string][],
   month: string,
   lines: number,
-  inferred = false,
-): CommitRow => ({ sha, ai, month, lines, inferred });
+): CommitRow => ({ sha, ai, month, lines });
 
 const ROWS: CommitRow[] = [
   row("a", [["Codex", "gpt-6.2 astra"]], "2026-02", 100),
   row("b", [], "2026-01", 10),
-  row(
-    "c",
-    [["Claude", "opus 5.5"], ["Codex", "gpt-6.2 astra"]],
-    "2026-02",
-    50,
-    true,
-  ),
+  row("c", [["Claude", "opus 5.5"], ["Codex", "gpt-6.2 astra"]], "2026-02", 50),
   row("d", [["PI", "unknown model"]], "2026-01", 0),
   row("e", [["Claude", "fable 6.1"]], "2026-01", 30),
   row("f", [], "2026-02", 20),
-  row("g", [["Claude", "opus 5.5"]], "2025-12", 7, true),
+  row("g", [["Claude", "opus 5.5"]], "2025-12", 7),
 ];
 
 // Output of the Python summarize() on the same rows (json.dumps order).
 const WANT: Summary = {
   commits: 7,
   ai_commits: 5,
-  inferred: 2,
   ai_pct: 71.4,
   lines: 217,
   ai_lines: 187,
@@ -87,7 +79,6 @@ Deno.test("summarize: key order matches the Python baseline exactly", () => {
   assertEquals(Object.keys(summarize(ROWS)), [
     "commits",
     "ai_commits",
-    "inferred",
     "ai_pct",
     "lines",
     "ai_lines",
@@ -111,7 +102,6 @@ Deno.test("summarize: empty input", () => {
   assertEquals(summarize([]), {
     commits: 0,
     ai_commits: 0,
-    inferred: 0,
     ai_pct: 0,
     lines: 0,
     ai_lines: 0,

@@ -21,9 +21,9 @@ sections:
 # gitstats
 
 How much of your code each AI harness and model helped write, across GitHub repositories or local
-checkouts. By default, it reads GitHub history over the network and local agent session logs, then
-writes a self-contained HTML dashboard. Nothing is uploaded. Shipped as a Deno 2 TypeScript CLI
-(`gitstats`), no Python, one entry point.
+checkouts. By default, it reads GitHub history over the network, then writes a self-contained HTML
+dashboard. Nothing is uploaded. Shipped as a Deno 2 TypeScript CLI (`gitstats`), no Python, one
+entry point.
 
 ## 1. Use
 
@@ -39,11 +39,10 @@ GitHub sync the default; `--local [DIR]` keeps the focused local scan. v0.4.0 re
 report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`), the `ai`
 subcommands and the older command names.
 
-Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard), `$TMPDIR/gitstats/session-index.json`
-(log index), and `$TMPDIR/gitstats/github-sync.json` (remote cache). All are ephemeral. Remote mode
-reads repositories you can access and commits on default branches. Local mode scans all branches
-under the selected directory. Remote line totals include lockfiles and generated files that local
-mode filters out.
+Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard) and `$TMPDIR/gitstats/github-sync.json`
+(remote cache). Both are ephemeral. Remote mode reads repositories you can access and commits on
+default branches. Local mode scans all branches under the selected directory. Remote line totals
+include lockfiles and generated files that local mode filters out.
 
 ## 2. The convention it measures
 
@@ -61,14 +60,16 @@ deliberately outside this repo.
 
 ## 3. How a commit is classified
 
-1. **Declared:** parse `Co-Authored-By:` lines (also old ones written with a literal `\n`),
-   normalize ~40 historical labels into `<harness> (<model>)`.
-2. **Inferred:** missing or "unknown" labels are looked up in the session-log index (git's
-   `[branch sha] subject` output in Claude Code, Codex and pi logs; rebuilt on every run).
-3. **Bot authors** (DSF resolver identities) count as `DSF (unknown model)`.
-4. Otherwise **Unattributed**: no co-author line and no surviving log evidence. Two causes,
-   indistinguishable in git: your own hand edits, and agent commits whose logs expired (Claude Code
-   keeps ~30 days) or whose harness never wrote the line.
+1. **Trailer only:** parse `Co-Authored-By:` lines (also old ones written with a literal `\n`),
+   normalize ~40 historical labels into `<harness> (<model>)`. Attribution depends on nothing else.
+2. **Bot authors** (DSF resolver identities) count as `DSF (unknown model)`: a deterministic rule on
+   the author email, not inference.
+3. Otherwise **Unattributed**: no co-author line. A trailer naming an unrecognized harness or model
+   counts as Unknown instead.
+
+Attribution is deterministic: the same repos and the same authors file give the same numbers every
+run. Missing or weak labels stay as they are (Unattributed or the label itself); nothing is mined
+from agent session logs and nothing is guessed.
 
 Only commits whose author email matches are counted; the same commit in two clones counts once (by
 SHA). Lockfiles, binaries and any file changing more than 5,000 lines in one commit are ignored for
@@ -108,12 +109,10 @@ flowchart LR
     git.ts["git.ts<br/>findRepos, repoCommits, repoLines"]
     github.ts["github.ts<br/>GraphQL client and auth"]
     sync.ts["sync.ts<br/>incremental cache"]
-    index.ts["index.ts<br/>session-log index (rg)"]
   end
   main.ts --> git.ts --> classify.ts
   main.ts --> github.ts --> sync.ts --> classify.ts
   sync.ts --> summarize.ts
-  git.ts --> index.ts --> classify.ts
   git.ts --> summarize.ts --> render.ts
   main.ts --> render.ts
 ```
@@ -146,8 +145,6 @@ flowchart LR
   not the operator's. A repo with unattended automation that still commits as the human should do
   the same (a separate bot author identity, per the github-actions[bot] convention; a co-author
   trailer is for human+AI pairs).
-- Index schema versioning: `session-index.json` has no schema version; a stale or corrupt index
-  silently changes inferred attributions (rebuild to fix).
 - Possible follow-up: a `deno compile` binary instead of the deno-install entry.
 - Date formats differ across views (tooltips `2026-05`, table `May 2026`, axis `26/05`); unifying
   them is a code change beyond copy.

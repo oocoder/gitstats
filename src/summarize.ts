@@ -68,7 +68,6 @@ export function summarize(rows: readonly CommitRow[]): Summary {
   const linesFam = new Counter();
   const months = new Map<string, Counter>();
   const detail = new Map<string, DetailAcc>();
-  const inferred = rows.filter((r) => r.inferred).length;
   for (const { ai, month, lines: n } of rows) {
     let mo = months.get(month);
     if (!mo) months.set(month, mo = new Counter());
@@ -109,7 +108,6 @@ export function summarize(rows: readonly CommitRow[]): Summary {
   return {
     commits: total,
     ai_commits: aiCommits,
-    inferred,
     ai_pct: total ? pythonRound(100 * aiCommits / total, 1) : 0.0,
     lines: linesTotal,
     ai_lines: linesAi,

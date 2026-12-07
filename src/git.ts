@@ -1,7 +1,6 @@
 import type { CommitRow } from "./types.ts";
 import { BULK_FILE_LINES } from "./types.ts";
 import { analyzeCommit, type RawCommit } from "./commit.ts";
-import type { SessionIndex } from "./index.ts";
 const LOCKFILE =
   /(^|\/)(package-lock\.json|deno\.lock|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum)$|\.min\.(js|css)$/;
 
@@ -45,11 +44,10 @@ export function repoCommits(
   path: string,
   authorRe: RegExp,
   since: string | undefined,
-  index: SessionIndex,
 ): CommitRow[] {
-  return repoRawCommits(path, since).map((raw) => analyzeCommit(raw, authorRe, index)).filter((
-    row,
-  ): row is CommitRow => row !== null);
+  return repoRawCommits(path, since).map((raw) => analyzeCommit(raw, authorRe)).filter(
+    (row): row is CommitRow => row !== null,
+  );
 }
 
 /** Read raw commit fields from git. Classification is handled by commit.ts. */

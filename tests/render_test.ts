@@ -5,7 +5,6 @@ import type { Summary, Totals } from "../src/types.ts";
 const mk = (commits: number, ai: number): Summary => ({
   commits,
   ai_commits: ai,
-  inferred: 1,
   ai_pct: 50,
   lines: 1000,
   ai_lines: 500,
@@ -41,22 +40,16 @@ Deno.test("title and KPIs escaping; the page names no folders", () => {
   assert(!html.includes("~/"));
 });
 
-Deno.test("remote chrome is opt-in and includes the sync receipt", () => {
+Deno.test("remote chrome is opt-in; the caveat line is data facts only", () => {
   const remote = renderHtml(total, {}, {
-    syncedAt: "2026-12-07T19:02:00.000Z",
-    checked: 42,
-    added: 37,
-    cached: 18167,
     shortfall: "Could not finish a repo; showing saved commits.",
   });
   assertStringIncludes(remote, 'class="mode">GITHUB</div>');
-  assertStringIncludes(remote, "Last synced");
-  assertStringIncludes(remote, "Checked 42 repos. Added 37 new commits. 18,167 already saved.");
   assertStringIncludes(remote, "Could not finish a repo; showing saved commits.");
   assertStringIncludes(remote, "commits are counted on default branches only");
+  assertEquals(remote.includes("already saved"), false);
   assertEquals(html.includes('class="mode"'), false);
-  assertEquals(html.includes("Last synced"), false);
-  assertEquals(html.includes("commits are counted on default branches only"), false);
+  assertEquals(html.includes("remote-footnote"), false);
 });
 
 Deno.test("legend classes", () => {
@@ -189,9 +182,10 @@ Deno.test("heatmap rows, toggle, shared popover", () => {
 
 Deno.test("unattributed wording in notes and headers", () => {
   assertStringIncludes(html, "AI by lines");
-  assertStringIncludes(html, "no co-author line and no surviving log match");
-  assertStringIncludes(html, "It is one of three things");
-  assertStringIncludes(html, "agents are building and you're steering");
+  assertStringIncludes(html, "Unattributed means no line");
+  assertStringIncludes(html, "The utility never guesses");
+  assert(!html.includes("How to read it"));
+  assert(!html.includes("inferr"));
   assert(!/non-AI|No AI/i.test(html));
 });
 

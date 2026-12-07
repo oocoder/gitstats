@@ -2,9 +2,8 @@
 
 A read-only dashboard of how much of your git history was co-authored by AI harnesses and models.
 
-By default, it reads your GitHub repositories and the session logs that Claude Code, Codex and pi
-keep on your machine, then writes one self-contained HTML file. GitHub history is read over the
-network. Nothing is uploaded, and nothing in your repos is modified.
+By default, it reads your GitHub repositories over the network, then writes one self-contained HTML
+file. Nothing is uploaded, and nothing in your repos is modified.
 
 ![Dashboard](assets/dashboard.png)
 
@@ -32,13 +31,16 @@ vendor address credits the vendor's account (for example `claude` or `codex`) in
 so the numbers describe your work and not your teammates'. Patterns live in
 `~/.config/gitstats/authors.txt`. The same commit found in two clones is counted once, by SHA.
 
-**Missing labels.** If a commit has no trailer, or the trailer says "unknown", gitstats looks the
-commit up in the session logs (git's `[branch sha] subject` output as recorded by the agents) and
-infers the harness and model from there.
+**Missing labels.** A commit with no trailer is Unattributed. A trailer that names an unrecognized
+harness or model is counted as Unknown. Nothing is inferred from anywhere else.
 
-**Unattributed.** No trailer and no surviving log evidence puts a commit in the Unattributed bucket.
-Git cannot tell the causes apart: your own hand edits, agent commits whose logs have expired, and
-agent commits from a harness that never wrote the line all land here.
+**Deterministic by design.** The utility reports what commit trailers say and never guesses. The
+same repos and the same authors file give the same output byte for byte, with the generated
+timestamp as the only difference. In GitHub mode the sync cache is another input; clear it to
+recompute everything from scratch.
+
+**Unattributed.** No co-author line, no attribution. Git cannot say why; the dashboard does not
+speculate.
 
 ## Install
 
@@ -46,16 +48,15 @@ Requires [Deno 2](https://deno.com).
 
 ```sh
 deno install -g --name gitstats \
-  --allow-read --allow-write --allow-net=api.github.com --allow-run=git,rg,open,gh \
+  --allow-read --allow-write --allow-net=api.github.com --allow-run=git,open,gh \
   --allow-env=HOME,GITSTATS_AUTHORS,TMPDIR,TMP,TEMP,GITHUB_TOKEN \
   https://raw.githubusercontent.com/oocoder/gitstats/main/src/main.ts
 ```
 
 Permission flags go before the URL. `gitstats` lands in `~/.deno/bin` by default (or
 `$DENO_INSTALL_ROOT/bin`), so make sure that directory is on your `PATH`. The scoped permissions
-mean the tool can read and write files, contact `api.github.com`, run `git`, `rg`, `open` and `gh`,
-and read the listed environment variables. `gh` is used for sign-in and `rg` (ripgrep) for
-session-log inference.
+mean the tool can read and write files, contact `api.github.com`, run `git`, `open` and `gh`, and
+read the listed environment variables. `gh` is used for sign-in.
 
 ## Usage
 
@@ -110,16 +111,8 @@ plain email address, with optional regex escaping such as `me@example\.com`.
 ^12345\+me@users\.noreply\.github\.com$
 ```
 
-**Session logs read:**
-
-| Harness     | Directory              |
-| ----------- | ---------------------- |
-| Claude Code | `~/.claude/projects`   |
-| Codex       | `~/.codex/sessions`    |
-| pi          | `~/.pi/agent/sessions` |
-
-**Index.** The log lookup is cached in `$TMPDIR/gitstats/session-index.json` and rebuilt on every
-run. Claude Code keeps roughly 30 days of logs, so older untagged commits can no longer be inferred.
+**Determinism.** Attribution depends only on the repos and the authors file. The same inputs give
+the same output byte for byte (timestamp aside); GitHub mode adds the sync cache as an input.
 
 ## Privacy
 
@@ -140,8 +133,8 @@ The code standard:
 - No `// deno-lint-ignore` bypasses.
 - Keep the dashboard self-contained: inline CSS and JS only, no CDN or external assets.
 
-Logic stays pure (classify, summarize, render, index, git) with one impure CLI seam in
-`src/main.ts`. Tests live in `tests/`. See `OUTLINE.md` for the developer map.
+Logic stays pure (classify, summarize, render, git) with one impure CLI seam in `src/main.ts`. Tests
+live in `tests/`. See `OUTLINE.md` for the developer map.
 
 Commits follow the same convention the tool measures: end each commit message with one
 `Co-Authored-By: <harness> (<model>) <vendor address>` line when an agent helped.

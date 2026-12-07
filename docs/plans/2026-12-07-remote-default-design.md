@@ -107,6 +107,12 @@ dashboard, incrementally: a few minutes once, seconds after.
   `~/.claude/projects`, `~/.codex/sessions`, `~/.pi/agent/sessions` (`index.ts:15-19`), not from
   repos; `lookup(sha, subject)` needs only the oid and subject line, and `buildSessionIndex()` runs
   before scanning in both modes. Earlier belief that inference is lost remotely was wrong.
+- **2026-12-07 update, owner ruling: this call is overruled.** Observation showed attribution
+  flipping between runs on identical input (nondeterministic, because the index depends on mutable
+  and expiring agent session logs). Session-log inference is removed entirely; the rule is now
+  trailer only: a commit is what its `Co-Authored-By` line says, missing or weak labels stay
+  Unattributed or the label itself, deterministically. The bot email rule (deterministic on the
+  author email) stays.
 - **Incremental sync without `since` and without stored cursors** (claude pattern, since `since`
   semantics are officially undocumented):
   1. Repo listing returns `defaultBranchRef { name target { oid } }` per repo. Head oid unchanged ->
