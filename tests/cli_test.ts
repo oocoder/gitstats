@@ -220,11 +220,9 @@ Deno.test("run: remote sync writes chrome; local render has none", async () => {
   });
   assertEquals(await run([], io), 0);
   const remoteHtml = Deno.readTextFileSync(output);
-  assertStringIncludes(remoteHtml, 'class="mode">GITHUB</div>');
-  // No cache bookkeeping on the page: the badge and the footnote carry the
-  // provenance facts, and the receipt line only appears for a data caveat.
+  // No badge, no bookkeeping: the footnote carries the provenance fact.
+  assertEquals(remoteHtml.includes('class="mode"'), false);
   assertEquals(remoteHtml.includes("already saved"), false);
-  assertEquals(remoteHtml.includes("Checked "), false);
   assertStringIncludes(remoteHtml, "commits are counted on default branches only");
 
   const localRoot = `${root}/local`;

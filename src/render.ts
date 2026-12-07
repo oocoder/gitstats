@@ -499,15 +499,13 @@ export function renderHtml(
     pad2(now.getHours())
   }:${pad2(now.getMinutes())}`;
   const remoteChrome = chrome
-    ? `\n<div class="mode">GITHUB</div>${
-      chrome.shortfall ? `<div class="receipt">${esc(chrome.shortfall)}</div>` : ""
-    }`
+    ? `\n${chrome.shortfall ? `<div class="receipt">${esc(chrome.shortfall)}</div>` : ""}`
     : "";
   const remoteFootnote = chrome
     ? `<p class="remote-footnote">In GitHub mode, commits are counted on default branches only, and line counts include lockfiles and other generated files that local mode filters out.</p>\n`
     : "";
   const remoteStyles = chrome
-    ? `.mode{display:inline-block;color:var(--mute);border:1px solid var(--line);border-radius:10px;padding:1px 7px;font-size:10px;font-weight:600;letter-spacing:.06em;margin-bottom:5px}.receipt{color:var(--mute);font-size:12px;margin:-14px 0 20px}.remote-footnote{color:var(--mute);font-size:12px;margin:16px 0 0}`
+    ? `.receipt{color:var(--mute);font-size:12px;margin:-14px 0 20px}.remote-footnote{color:var(--mute);font-size:12px;margin:16px 0 0}`
     : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Contribution</title><style>

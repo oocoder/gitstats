@@ -44,11 +44,10 @@ Deno.test("remote chrome is opt-in; the caveat line is data facts only", () => {
   const remote = renderHtml(total, {}, {
     shortfall: "Could not finish a repo; showing saved commits.",
   });
-  assertStringIncludes(remote, 'class="mode">GITHUB</div>');
+  assertEquals(remote.includes('class="mode"'), false);
   assertStringIncludes(remote, "Could not finish a repo; showing saved commits.");
   assertStringIncludes(remote, "commits are counted on default branches only");
   assertEquals(remote.includes("already saved"), false);
-  assertEquals(html.includes('class="mode"'), false);
   assertEquals(html.includes("remote-footnote"), false);
 });
 
