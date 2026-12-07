@@ -75,6 +75,8 @@ fast with a hint instead of writing an empty dashboard.
 The dashboard shows:
 
 - Headline KPIs for AI-assisted work.
+- A hover-only copy button in the header: it puts a summary card image on your clipboard, or
+  downloads it where the clipboard is out of reach, ready to paste into a chat.
 - Commits per month, stacked by model family.
 - Harness usage per month, with a counts/share toggle and a harness by month heatmap.
 - A month-by-month table.
