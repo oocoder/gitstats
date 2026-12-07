@@ -261,3 +261,79 @@ Deno.test("share script writes a Promise-backed ClipboardItem", () => {
   assertStringIncludes(html, "W*S");
   assertStringIncludes(html, "getComputedStyle(d.documentElement)");
 });
+
+const WIDGETS: [string, string][] = [
+  ["Commits per month by model family", "family-by-month"],
+  ["Harness usage per month", "harness-by-month"],
+  ["Model family share: commits vs lines changed", "family-share"],
+  ["By harness (AI commits)", "by-harness"],
+  ["Top models (AI commits)", "top-models"],
+];
+const widgetScript = html.split("<script>").at(-1) ?? "";
+const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+
+Deno.test("exactly the five chart cards carry the widget marker", () => {
+  const cards = html.split(/(?=<div class="card[ "])/).slice(1);
+  const marked = cards.filter((c) => /^<div class="card[^"]* wcv"/.test(c));
+  assertEquals(marked.map((c) => c.match(/<h2>(.*?)<\/h2>/)?.[1]), WIDGETS.map(([h]) => h));
+  // Four KPI cards, Month by month and By repo stay unmarked.
+  assertEquals(cards.length - marked.length, 6);
+});
+
+Deno.test("widget buttons: hidden, labelled, right after their heading", () => {
+  assertEquals(html.split('class="wbtn"').length - 1, 5);
+  for (const [heading, file] of WIDGETS) {
+    const wrap = heading === "Harness usage per month" ? '<span class="twrap">' : "";
+    const label = `Copy image of ${heading}`;
+    assertStringIncludes(
+      html,
+      `<h2>${heading}</h2>${wrap}<button type="button" class="wbtn" hidden ` +
+        `aria-label="${label}" title="${label}" data-file="ai-contribution-${file}.png" data-head="${heading}" data-range="`,
+    );
+  }
+  // Every button carries the months its chart covers.
+  assert(!/data-range=""/.test(html));
+  assertStringIncludes(style, ".wbtn[hidden]{display:none}");
+  // Revealed from the heading row only, never on plot hover.
+  assertStringIncludes(
+    style,
+    ".wcv:has(>h2:hover,>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}",
+  );
+  assert(!style.includes(".wcv:hover .wbtn"));
+});
+
+Deno.test("shared widget status bubble starts empty", () => {
+  assertStringIncludes(html, '<p id="wmsg" role="status" aria-live="polite"></p>');
+  assertStringIncludes(style, "#wmsg:not(:empty){border:1px solid var(--line)");
+});
+
+Deno.test("tracer script: layout walk, exclusions, strings and copy pipeline", () => {
+  for (
+    const part of [
+      "selectNodeContents",
+      "roundRect",
+      "letterSpacing",
+      "const S=2",
+      "x.scale(S,S)",
+      'el.matches(".wbtn,.tgl,#htip")',
+      'traceCard(card,{skip:".hh,h2,.wbtn"})',
+      '" · share of month"',
+      'g.fillText("GITSTATS",m,fy)',
+      "drawImage(t,m,tB,tw,th)",
+      "b.dataset.range",
+      'new ClipboardItem({"image/png":png})',
+      '"Chart image copied. Paste it anywhere."',
+      '"Could not copy here, so I downloaded "+name+" instead."',
+      '"Could not copy or download. Try again, or take a screenshot."',
+    ]
+  ) assertStringIncludes(widgetScript, part);
+  assert(!html.includes("surroundContents"));
+  for (const [, file] of WIDGETS) assertStringIncludes(html, `ai-contribution-${file}.png`);
+  new Function(widgetScript.slice(0, widgetScript.indexOf("</script>")));
+});
+
+Deno.test("guard: the stylesheet uses only paint features the tracer handles", () => {
+  assert(!/box-shadow|url\(|drop-shadow/.test(style));
+  const hatch = "repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px)";
+  assert(!style.replaceAll(hatch, "").includes("gradient("));
+});
