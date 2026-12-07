@@ -309,9 +309,9 @@ export function renderHtml(
     return r;
   };
   // Anchor the window to the data: start at the first month with commits,
-  // never older than 18 months back, but at least 6 columns wide.
+  // never older than 12 months back, but at least 6 columns wide.
   const firstData = bmKeys.length ? bmKeys.reduce((a, b) => (a < b ? a : b)) : end;
-  const start = [firstData, shift(end, 17)].sort().pop() as string;
+  const start = [firstData, shift(end, 11)].sort().pop() as string;
   const startPadded = start > shift(end, 5) ? shift(end, 5) : start;
   const keys: string[] = [];
   let cur = end;
