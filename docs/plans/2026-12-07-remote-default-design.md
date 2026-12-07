@@ -169,10 +169,10 @@ dashboard, incrementally: a few minutes once, seconds after.
   primary harness" rule stands. GitHub's native `Commit.authors` is noted as a future cross-check,
   not used.
 - **Author patterns vs the API filter** (builder-check gap): the authors file holds one regex per
-  line. Literal emails (regex-escaped or plain, like `alex@pensi\.work`) are pushed down to the API.
-  A genuinely non-literal pattern cannot be represented as an email list, so remote mode exits with
-  a message naming the offending pattern and explaining GitHub mode needs plain email addresses. The
-  git-config fallback email is always a literal. Local mode is unaffected.
+  line. Literal emails (regex-escaped or plain, like `dev@yourdomain\.com`) are pushed down to the
+  API. A genuinely non-literal pattern cannot be represented as an email list, so remote mode exits
+  with a message naming the offending pattern and explaining GitHub mode needs plain email
+  addresses. The git-config fallback email is always a literal. Local mode is unaffected.
 - **Force-push with an unchanged author-filtered count** (builder-check gap): when the branch head
   changed, the walk uses two shapes. If the first history page contains at least one cached oid, it
   is a fast-forward: stop at the first all-cached page. If the first page is entirely uncached, it

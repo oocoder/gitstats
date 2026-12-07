@@ -88,9 +88,9 @@ contents, frames the crop with a fresh title and a slim gitstats footer showing 
 and copies that as an image. The monthly charts span one year, the same window the Month by month
 table shows. The table exports skip the reading note under Month by month.
 
-Gaps: DSF/FCP resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their
-own settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent
-was involved, not that it wrote every line; the image-copy buttons are hover-only (header and chart
+Gaps: DSF resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their own
+settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent was
+involved, not that it wrote every line; the image-copy buttons are hover-only (header and chart
 cards), so touch devices don't get them.
 
 ## 5. Developer map
