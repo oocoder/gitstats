@@ -96,9 +96,10 @@ on ultrawide screens, one column at phone width.
 
 Gaps: DSF resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their own
 settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent was
-involved, not that it wrote every line; hover-only content (chart tooltips, image-copy buttons) is
-not yet reachable on touch and keyboard, and the tab order counts every table cell; both are the
-next phase (palette module `src/palette.ts` with `tests/palette_test.ts` is in, not yet wired in).
+involved, not that it wrote every line; the image-copy buttons are hover-revealed, so touch devices
+don't get them; chart tooltips answer focus as well as hover, but they hide on neither scroll nor
+Escape, and the tab order still counts every column segment and heatmap cell; both are the next
+phase (palette module `src/palette.ts` with `tests/palette_test.ts` is in, not yet wired in).
 
 ## 5. Developer map
 
