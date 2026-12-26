@@ -102,8 +102,8 @@ The dashboard shows:
 - A hover copy button on every widget card as well, pinned to the right end of each heading row: it
   copies that chart or table as an image, with its own title and the months it covers.
 
-Every card heading names its window. The chart, its heatmap and the month table cover the last 12
-months, ending at the newest month with commits. <!-- check --> The lead card's change line compares
+Every card heading names its window. The chart, its heatmap and the month table cover the 12 months
+up to the newest month with commits (fewer on a short history). The lead card's change line compares
 those months with the 12 months before them. A number with no data reads a dash.
 
 It is plain HTML with inline CSS and JS, so it works offline and you can open it from disk.
