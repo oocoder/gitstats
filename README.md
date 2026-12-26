@@ -54,6 +54,9 @@ deno install -g --name gitstats \
   https://raw.githubusercontent.com/oocoder/gitstats/main/src/main.ts
 ```
 
+If you installed an earlier version, run the same command again with `--force`: it replaces the old
+launcher, and the old one stops at a Deno permission prompt for `gh`.
+
 Permission flags go before the URL. `gitstats` lands in `~/.deno/bin` by default (or
 `$DENO_INSTALL_ROOT/bin`), so make sure that directory is on your `PATH`. The scoped permissions
 mean the tool can read and write files, contact `api.github.com`, run `git`, `open` and `gh`, and
