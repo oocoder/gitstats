@@ -109,18 +109,28 @@ function hiddenTable(
 }
 const thRow = (label: string): string => `<th scope="row">${esc(label)}</th>`;
 
+/** The names a ranked list draws, largest first: every name with a
+ * count, Unattributed apart. */
+function rankNames(d: Record<string, number>): [string, number][] {
+  return byCountDesc(d).filter(([k, v]) => k !== UNATTR && v > 0);
+}
+
 /** A ranked list as card rows. Up to six names keep a row; past six the top
  * five stay and every further name joins one grey "Other (N ...)" row with
- * their sum, named in its tooltip. Unattributed is not a name in the list
- * (the caller adds it as its own row) and never counts toward the six. */
+ * their sum, named in its tooltip. A name the caller folds (`forced`) joins
+ * that row whatever its rank, so two cards can agree on what Other holds.
+ * Unattributed is not a name in the list (the caller adds it as its own
+ * row) and never counts toward the six. */
 function rankRows(
   d: Record<string, number>,
   unit: string,
   denom: number,
   keyOf: (name: string) => string,
+  forced: (name: string) => boolean = () => false,
 ): RankRow[] {
-  const named = byCountDesc(d).filter(([k, v]) => k !== UNATTR && v > 0);
-  const kept = named.length > 6 ? named.slice(0, 5) : named;
+  const named = rankNames(d);
+  const ranked = named.filter(([n]) => !forced(n));
+  const kept = ranked.length > 6 ? ranked.slice(0, 5) : ranked;
   const shareOf = (n: number): string => `${pc(n, denom)} of AI-assisted commits`;
   const rows: RankRow[] = kept.map(([name, count]) => ({
     name,
@@ -129,7 +139,8 @@ function rankRows(
     share: shareOf(count),
     tip: `${name}: ${commits(count)}, ${shareOf(count)}`,
   }));
-  const tail = named.slice(kept.length);
+  const tail = [...ranked.slice(kept.length), ...named.filter(([n]) => forced(n))]
+    .sort((a, b) => b[1] - a[1]);
   if (tail.length) {
     const count = tail.reduce((a, [, v]) => a + v, 0);
     const members = tail.map(([n, v]) => `${n} ${group(v)}`).join(" · ");
@@ -785,14 +796,14 @@ function commitsCard(
 <fieldset class="views"><legend class="vh">Stack by</legend>${
     chip("v-harness", "By harness", true)
   }${chip("v-family", "By model family", false)}</fieldset>
-<div class="mwrap"><figure class="hfig">${cgrid("cgrid view-h", hCols, "tbl-cols-h", "harness")}${
-    cgrid("cgrid view-f", fCols, "tbl-cols-f", "model family")
-  }</figure>
+<div class="mfade"><div class="mwrap"><figure class="hfig">${
+    cgrid("cgrid view-h", hCols, "tbl-cols-h", "harness")
+  }${cgrid("cgrid view-f", fCols, "tbl-cols-f", "model family")}</figure>
 ${legendRow("lg-h", hOrder, hTots)}${legendRow("lg-f", fOrder, fTots)}
 <div class="hmap" role="img" aria-label="${
     esc(`Commits per harness per month, ${range}`)
   }" aria-details="tbl-heat"><div class="hhead">Commits per harness per month</div>${monthsRow}${rows}
-<div class="hless">Less <span class="hc b0"></span><span class="hc b1"></span><span class="hc b2"></span><span class="hc b3"></span><span class="hc b4"></span> More</div></div></div>
+<div class="hless">Less <span class="hc b0"></span><span class="hc b1"></span><span class="hc b2"></span><span class="hc b3"></span><span class="hc b4"></span> More</div></div></div></div>
 ${colTable("tbl-cols-h", "harness", hOrder, cnt)}${
     colTable("tbl-cols-f", "model family", fOrder, famCnt)
   }${
@@ -834,7 +845,9 @@ b.addEventListener("click",()=>{let c;try{c=draw()}catch{say(NO);return}const pn
 
 /** Inline script: traces a chart card's plot onto a canvas, frames it with a fresh
 title and footer, then copies or downloads it. Paints only backgrounds, borders,
-radii, clipping, opacity, text and the Unknown hatch. */
+radii, clipping, opacity, text and the Unknown hatch. Last, it marks each
+scroll wrapper (`.mfade`) with whether more content sits to the right, so
+the right-edge fade shows only then and hides once scrolled to the end. */
 const WIDGET_SCRIPT = String
   .raw`(()=>{const d=document,m=d.getElementById("wmsg"),bs=d.querySelectorAll(".wbtn");if(!m||!bs.length)return;
 const traceCard=(cardEl,opts)=>{const S=2,kids=[...cardEl.children].filter(e=>e.nodeType===1&&!e.matches(opts.skip));if(!kids.length)throw new Error("empty");let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;kids.forEach(e=>{const r=e.getBoundingClientRect();x0=Math.min(x0,r.left);y0=Math.min(y0,r.top);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)});if(!isFinite(x0))throw new Error("empty");const cr={left:x0,top:y0,width:x1-x0,height:y1-y0},cv=d.createElement("canvas");cv.width=Math.round(cr.width*S);cv.height=Math.round(cr.height*S);
@@ -899,7 +912,9 @@ if(b.dataset.range){g.letterSpacing="0px";g.font="400 12px "+fam;const rw=g.meas
 bs.forEach(b=>{const card=b.closest(".wcv"),name=b.dataset.file;if(!card||!name)return;b.hidden=false;
 b.addEventListener("click",()=>{let c;try{c=exportCard(card,b)}catch{say(b,NO);return}
 const png=new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error("toBlob")),"image/png"));const fall=()=>png.then(x=>{dl(x,name);say(b,"Could not copy here, so I downloaded "+name+" instead.")}).catch(()=>say(b,NO));
-let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}catch{w=Promise.reject()}w.then(()=>say(b,OK),fall)})})})()`;
+let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}catch{w=Promise.reject()}w.then(()=>say(b,OK),fall)})});
+const wraps=d.querySelectorAll(".mfade"),setFade=w=>{const s=w.firstElementChild;if(!s)return;const more=s.scrollWidth>s.clientWidth+1&&s.scrollLeft+s.clientWidth<s.scrollWidth-1;w.dataset.canscroll=more?"yes":"no"};
+wraps.forEach(w=>{const s=w.firstElementChild;if(!s)return;setFade(w);s.addEventListener("scroll",()=>setFade(w),{passive:true});addEventListener("resize",()=>setFade(w))})})()`;
 
 /** The page with no commits at all: one short card saying what gitstats
  * reads and what to run again. Remote mode also names the sign-in. */
@@ -1035,13 +1050,25 @@ export function renderHtml(
     ...rankRows(total.by_harness, "harnesses", total.ai_commits, palette.keyOf),
     ...unattrRow,
   ];
+  // Top models folds with By harness: a model whose harness sits in that
+  // card's Other row joins Other here too, whatever the model's rank. With
+  // six or fewer harnesses named nothing folds this way.
+  const harnessNamed = rankNames(total.by_harness);
+  const foldedHarnesses = new Set(
+    harnessNamed.length > 6 ? harnessNamed.slice(5).map(([h]) => h) : [],
+  );
   const topModels: RankRow[] = rankRows(
     total.by_harness_model,
     "models",
     total.ai_commits,
     (k) => palette.keyOf(k.slice(0, k.indexOf(" ("))),
+    (m) => foldedHarnesses.has(m.slice(0, m.indexOf(" ("))),
   );
   const remoteStyles = chrome ? `.receipt{color:var(--mute);font-size:12px;margin:0}` : "";
+  // The subtitle names the source: local checkouts, or GitHub in remote mode.
+  const source = chrome
+    ? "From the Co-Authored-By lines in commits on GitHub."
+    : "From the Co-Authored-By lines in your commits.";
   // One definition of lines changed; GitHub mode states its own difference
   // inside it instead of in a footnote that could read as a contradiction.
   const lineNote = chrome
@@ -1092,7 +1119,18 @@ ${harnessColourRules(palette)}
 [data-h=unknown]{--hc:var(--f-Unknown)}
 .hseg{display:block;width:100%;height:var(--c);background:var(--hc,var(--h-${OTHER_KEY}));outline-offset:-2px}.cseg{display:block;width:100%;height:var(--c);outline-offset:-2px}.hseg:last-child,.cseg:last-child{border-radius:4px 4px 0 0}
 .hseg[data-h=unknown],.lg[data-h=unknown] .hs{background:${HATCH},var(--track)}
-.mwrap{overflow-x:auto}.cgrid{display:grid;gap:4px;height:216px}
+.mwrap{overflow-x:auto}
+/* The phone scroll sign: a 16 px fade from the card's right edge over the
+   first column, on a wrapper around each scroller (a scroller's own
+   pseudo-element would scroll away with its content). Pointer events pass
+   through, so the copy button and the switch chips stay clickable. With no
+   script it shows at phone width only, where content usually overflows;
+   the page script sets data-canscroll on the wrapper to say whether more
+   content sits to the right. */
+.mfade{position:relative}.mfade::after{content:"";position:absolute;right:0;top:0;bottom:0;width:16px;background:linear-gradient(to right,transparent,var(--card));pointer-events:none}
+@media (min-width:760px){.mfade::after{display:none}}
+.mfade[data-canscroll="yes"]::after{display:block}.mfade[data-canscroll="no"]::after{display:none}
+.cgrid{display:grid;gap:4px;height:216px}
 .hcol{display:flex;flex-direction:column;align-items:center;container-type:inline-size}
 .htot{font-size:11px;line-height:16px;color:var(--mute);max-width:100%;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
 @container (max-width:42px){.htot{display:none}}
@@ -1148,7 +1186,7 @@ ${
 <header class="mast"><h1>AI Contribution</h1>
 <button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary as an image" title="Copy summary as an image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
-<div class="sub">From the Co-Authored-By lines in your commits. Generated ${gen}.</div></header>${remoteChrome}
+<div class="sub">${source} Generated ${gen}.</div></header>${remoteChrome}
 ${
     total.commits > 0
       ? `${leadCard(total, keys, winRange, prevMonth)}
@@ -1156,7 +1194,7 @@ ${stripCard(total, life)}
 ${commitsCard(total, palette, keys, partialKey, winRange)}
 <div class="card full wcv">${
         widgetRow("Month by month", "month-by-month", winRange)
-      }<div class="tw"><table><thead><tr><th scope="col">Month</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th class="n" scope="col">Lines per AI commit</th><th class="n" scope="col">Lines per unattributed commit</th><th scope="col">Top harnesses (share of all commits)</th></tr></thead>
+      }<div class="mfade"><div class="tw"><table><thead><tr><th scope="col">Month</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th class="n" scope="col">Lines per AI commit</th><th class="n" scope="col">Lines per unattributed commit</th><th scope="col">Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div></div>
 <div class="card side wcv">${
         widgetRow("Model family share: commits vs lines changed", "family-share", life)
@@ -1185,7 +1223,7 @@ ${commitsCard(total, palette, keys, partialKey, winRange)}
       }</div>
 <div class="card full wcv">${
         widgetRow("By repo", "by-repo", life)
-      }<div class="tw"><table><thead><tr><th scope="col">Repo</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th scope="col">Top harness</th><th scope="col">Model family mix</th></tr></thead>
+      }<div class="mfade"><div class="tw"><table><thead><tr><th scope="col">Repo</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th scope="col">Top harness</th><th scope="col">Model family mix</th></tr></thead>
 <tbody>${repoRows.join("")}</tbody></table></div></div>`
       : `${leadCard(total, keys, winRange, prevMonth)}${emptyCard(!!chrome)}`
   }
