@@ -8,10 +8,7 @@
   delegation fails again, the orchestrator builds phase 1 directly.
 - Nothing of the dashboard has changed. `main` passes `deno task gate`.
 - Phases 2 to 4 are held until phase 1 is merged and pushed.
-- WisBot was evaluated and is not used. It only works on a copy of the repo created in the owner's
-  GitHub account, which needs a GitHub integration the owner declined. Its server and sign-in are
-  removed from pi. Resume with the standard local agents (pi, codex, claude) and, for research, gask
-  and muse.
+- Build with the standard agents: pi, codex or claude for code, gask and muse for research.
 
 ## Swarm (pi-letsgo) state
 
@@ -31,7 +28,6 @@ Tasks so far (reports live in the session's temp folder, which the OS purges):
 | 1-critique-current-dashboard | claude               | none   | Source review of the current page; informed the design |
 | 2-visual-critique            | claude               | none   | Screenshot review; confirmed the source findings       |
 | 3-builder-check              | pi (glm-5.3-flash)   | none   | Six questions, answered in the design doc              |
-| 4-wisbot-api-research        | gask                 | honest | Found WisBot's MCP route, verified in WisBot's docs    |
 | 5-muse-design-opinion        | muse                 | honest | Headline window swapped into the design                |
 | 6-phase-1-honest             | codex (gpt-6-luna)   | honest | Read the files, no edits                               |
 | 7-phase-1-honest-pi          | pi (glm-5.3-flash)   | honest | Failed: provider error, no answer                      |
