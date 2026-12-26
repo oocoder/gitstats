@@ -296,24 +296,28 @@ function leadCard(
   }
   const [winAll, winAi] = tally(md, keys);
   const [beforeAll, beforeAi] = tally(md, before);
+  // History shorter than 24 months makes the earlier period shorter; say how long it is.
+  const first = Object.keys(md).sort()[0] ?? "";
+  const n = first ? before.filter((k) => k >= first).length : 0;
+  const span = n < 12 ? `${n} month${s(n)}` : "12 months";
   const winShare = share(winAi, winAll);
   const beforeShare = share(beforeAi, beforeAll);
   let change = "";
   if (winAll > 0 && beforeAll > 0) {
     if (winAll < 5 || beforeAll < 5) {
-      change = `${beforeShare} in the 12 months before`;
+      change = `${beforeShare} in the ${span} before`;
     } else {
       const d = Number(winShare.slice(0, -1)) - Number(beforeShare.slice(0, -1));
       change = d > 0
-        ? `↑ up ${d} point${s(d)} against the 12 months before`
+        ? `↑ up ${d} point${s(d)} against the ${span} before`
         : d < 0
-        ? `↓ down ${-d} point${s(-d)} against the 12 months before`
-        : "→ level with the 12 months before";
+        ? `↓ down ${-d} point${s(-d)} against the ${span} before`
+        : `→ level with the ${span} before`;
     }
   }
   const counts = (a: number, ai: number, pct: string): string =>
     a > 0 ? `${group(ai)} of ${group(a)} commits AI-assisted (${pct})` : "no commits";
-  const tip = `${winRange || "Window"}: ${counts(winAll, winAi, winShare)}. 12 months before: ${
+  const tip = `${winRange || "Window"}: ${counts(winAll, winAi, winShare)}. ${span} before: ${
     counts(beforeAll, beforeAi, beforeShare)
   }.`;
   const lines = winAll > 0

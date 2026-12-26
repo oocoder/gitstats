@@ -86,6 +86,20 @@ Deno.test("lead card: window share from month_detail, change line, all-time line
     and({ "2025-07": md(4, 2) }),
     '<div class="ld">50% in the 12 months before</div>',
   );
+  // History shorter than 24 months: the earlier period is named at its true length.
+  const short = and({ "2026-06": md(20, 10) });
+  assertStringIncludes(
+    short,
+    '<div class="ld">→ level with the 1 month before</div>',
+  );
+  assertStringIncludes(
+    short,
+    "1 month before: 10 of 20 commits AI-assisted (50%).",
+  );
+  assertStringIncludes(
+    and({ "2025-10": md(20, 10) }),
+    '<div class="ld">→ level with the 9 months before</div>',
+  );
   const few = renderHtml({
     ...total,
     month_detail: { "2026-12": md(3, 1) },
