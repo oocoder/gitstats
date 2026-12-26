@@ -1,3 +1,5 @@
+import { CARD, FAMILY_COLORS, freeHarnessHues, HARNESS_COLORS } from "./palette.ts";
+import type { Tone } from "./palette.ts";
 import { BULK_FILE_LINES } from "./types.ts";
 import type { Summary, Totals } from "./types.ts";
 
@@ -164,8 +166,6 @@ export interface ShareCard {
   alt: string;
 }
 
-const harnessColor = (key: string): string => key === "unknown" ? "--unknown" : `--h-${key}`;
-
 /** "Dec 2026", "Mar to Dec 2026" or "Mar 2025 to Dec 2026". */
 function monthRange(keys: string[], generatedAt: Date): string {
   const name = (k: string): string => MONTHS[Number(k.slice(5, 7)) - 1] ?? k;
@@ -182,6 +182,7 @@ function monthRange(keys: string[], generatedAt: Date): string {
 
 /** Pure data behind the share card (no DOM). The scope is not drawn; the card stays generic. */
 export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
+  const palette = harnessPalette(pageHarnesses(total));
   const commits = total.commits;
   const pctOf = Number.isFinite(total.ai_pct) ? total.ai_pct : 0;
   const hero = commits > 0 ? `${fixed(pctOf, 0)}%` : "–";
@@ -207,9 +208,13 @@ export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
       }
     };
     const [a, b] = ranked;
-    if (a) add(a[0], a[1], harnessColor(hKey(a[0])));
-    if (b) add(b[0], b[1], harnessColor(hKey(b[0])));
-    add("Other", Math.max(0, total.ai_commits - (a?.[1] ?? 0) - (b?.[1] ?? 0)), "--unknown");
+    if (a) add(a[0], a[1], `--h-${palette.keyOf(a[0])}`);
+    if (b) add(b[0], b[1], `--h-${palette.keyOf(b[0])}`);
+    add(
+      "Other",
+      Math.max(0, total.ai_commits - (a?.[1] ?? 0) - (b?.[1] ?? 0)),
+      `--h-${OTHER_KEY}`,
+    );
   }
   const alt = `Share card. ${
     [`${hero} ${heroLabel}`, scale, topLine, linesLine].filter((t) => t && t !== "–").join(". ")
@@ -379,19 +384,141 @@ function monthSpan(ks: string[]): string {
 }
 
 const UNATTR = "Unattributed";
-/** Harness -> CSS token (data-h value and --h-* var). Unlisted names get "x". */
-const HKEY: Record<string, string> = {
+/** Harness names with a fixed key: the six named hues, the hatched
+ * "unknown tool" harness, and Unattributed. Every other name gets its key
+ * from `harnessPalette`. */
+const NAMED_HARNESSES: Readonly<Record<string, string>> = {
   Claude: "claude",
   Codex: "codex",
   "Ollama/PI": "ollamapi",
   PI: "pi",
   Cursor: "cursor",
   DSF: "dsf",
-  "pensi-agent": "pensi",
   "unknown tool": "unknown",
   [UNATTR]: "unattr",
 };
-const hKey = (h: string): string => HKEY[h] ?? "x";
+/** The one grey series: every harness past the free hues, and the fold row. */
+const OTHER_KEY = "other";
+
+/** One page's harness colours: a `data-h` key per harness name and the
+ * palette tone behind each `--h-*` custom property. */
+export interface HarnessPalette {
+  /** Every harness name the page draws, in the page's own order. */
+  readonly names: readonly string[];
+  /** The `data-h` key of each harness name. */
+  readonly keys: Readonly<Record<string, string>>;
+  /** The tone behind each key's `--h-*` property, per theme. */
+  readonly tones: Readonly<Record<string, Tone>>;
+  /** Every key with a `--h-*` property, in page order; Other is always last. */
+  readonly order: readonly string[];
+  /** The key of a harness name; a name outside the palette joins Other. */
+  readonly keyOf: (name: string) => string;
+}
+
+/** Harness colours for a page, from the harness names it draws, in its
+ * order. A named harness keeps its hue; "unknown tool" stays hatched in the
+ * Unknown family tone; Unattributed keeps its neutral. Every other name
+ * takes the first free hue in `freeHarnessHues`'s fixed order, and once
+ * none is left it joins the Other series. The result depends on nothing but
+ * which names are present, in the given order. */
+export function harnessPalette(names: readonly string[]): HarnessPalette {
+  const keys: Record<string, string> = {};
+  const tones: Record<string, Tone> = {};
+  const order: string[] = [];
+  const used: string[] = [];
+  const unnamed: string[] = [];
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const named = NAMED_HARNESSES[name];
+    if (named) {
+      keys[name] = named;
+      order.push(named);
+      if (named !== "unknown" && named !== "unattr") used.push(named);
+    } else {
+      unnamed.push(name);
+    }
+  }
+  const free: string[] = freeHarnessHues(used);
+  unnamed.forEach((name: string, i: number): void => {
+    const hue = free[i];
+    const key = hue ? `u${i + 1}` : OTHER_KEY;
+    keys[name] = key;
+    if (hue) {
+      tones[key] = HARNESS_COLORS[hue];
+      order.push(key);
+    }
+  });
+  if (!order.includes(OTHER_KEY)) order.push(OTHER_KEY);
+  for (const key of order) {
+    tones[key] ??= key === "unknown"
+      ? FAMILY_COLORS.Unknown
+      : key === "unattr"
+      ? FAMILY_COLORS.Unattributed
+      : HARNESS_COLORS[key];
+  }
+  return {
+    names: [...seen],
+    keys,
+    tones,
+    order,
+    keyOf: (name: string): string => keys[name] ?? OTHER_KEY,
+  };
+}
+
+/** Every harness name a page draws: all time by rank, then any name only
+ * the months or the model list add, in the order first seen. */
+export function pageHarnesses(total: Totals): string[] {
+  const names: string[] = [];
+  const add = (name: string): void => {
+    if (name && !names.includes(name)) names.push(name);
+  };
+  for (const h of Object.keys(total.by_harness)) add(h);
+  for (const d of Object.values(total.month_detail)) {
+    for (const h of Object.keys(d.harness)) add(h);
+  }
+  for (const m of Object.keys(total.by_harness_model)) add(m.slice(0, m.indexOf(" (")));
+  return names;
+}
+
+/** The palette's custom properties for one theme: the card, one colour per
+ * model family and one per harness key on the page. Injected in `:root`
+ * and again under the dark scheme, so every surface flips together. */
+function paletteVars(p: HarnessPalette, theme: keyof Tone): string {
+  const families = FAM_ORDER.map((f) => `--f-${famClass(f)}:${FAMILY_COLORS[f][theme]}`);
+  const harnesses = p.order.map((k) => `--h-${k}:${p.tones[k][theme]}`);
+  return [`--card:${CARD[theme]}`, ...families, ...harnesses].join(";");
+}
+
+/** The rule that gives every present harness key its `--hc` colour: one
+ * `[data-h=key]` rule per key, so no rule names a hue. */
+function harnessColourRules(p: HarnessPalette): string {
+  return p.order.map((k) => `[data-h=${k}]{--hc:var(--h-${k})}`).join("");
+}
+
+/** Hover isolate: the hovered or focused series keeps full opacity while
+ * the rest of the chart fades (the fade rule is static). One selector per
+ * present key. */
+function harnessIsolate(p: HarnessPalette): string {
+  return p.order
+    .map((k) => `.hchart:has([data-h=${k}]:is(:hover,:focus-visible)) [data-h=${k}]`)
+    .join(",") + "{opacity:1}";
+}
+
+/** One family's swatch rule: a flat fill in its colour, or the hatch for
+ * Unknown. */
+function familyRule(f: string): string {
+  const cls = famClass(f);
+  const fill = f === "Unknown"
+    ? `repeating-linear-gradient(135deg,var(--f-${cls}) 0 3px,transparent 3px 6px),var(--track)`
+    : `var(--f-${cls})`;
+  return `.f-${cls}{background:${fill};--hc:var(--f-${cls})}`;
+}
+const FAMILY_RULES = FAM_ORDER.map(familyRule).join("");
+
+/** The hatch of the hatched series: the Unknown family tone over the track. */
+const HATCH = "repeating-linear-gradient(135deg,var(--f-Unknown) 0 3px,transparent 3px 6px)";
 /** Heatmap tier relative to the window's largest cell: 0 is empty, then
  * up to a quarter, a half, three quarters, and above. */
 const bucket = (n: number, max: number): number =>
@@ -432,6 +559,7 @@ function windowOrder(
  * never light-dismisses. */
 function commitsCard(
   total: Totals,
+  palette: HarnessPalette,
   keys: string[],
   partial: string,
   range: string,
@@ -477,7 +605,7 @@ function commitsCard(
   const peak = Math.max(1, ...tots);
   const peakCell = Math.max(1, ...keys.flatMap((k) => hOrder.map((h) => cnt(k, h))));
   const tip = (h: string, t: string): string =>
-    `data-h="${hKey(h)}" data-t="${esc(t)}" tabindex="0"`;
+    `data-h="${palette.keyOf(h)}" data-t="${esc(t)}" tabindex="0"`;
   // Every row of the card, chart columns, month header and heatmap cells,
   // carries this template, so a cell sits under its column.
   const grid = `grid-template-columns:96px repeat(${keys.length},minmax(30px,1fr));min-width:${
@@ -534,7 +662,7 @@ function commitsCard(
   const legendRow = (cls: string, order: string[], totsOf: Record<string, number>): string =>
     `<div class="legend ${cls}">${
       order.map((n) =>
-        `<span class="lg"${cls === "lg-h" ? ` data-h="${hKey(n)}" tabindex="0"` : ""}>${
+        `<span class="lg"${cls === "lg-h" ? ` data-h="${palette.keyOf(n)}" tabindex="0"` : ""}>${
           cls === "lg-h"
             ? `<span class="sw hs"></span>`
             : `<span class="sw f-${famClass(n)}"></span>`
@@ -542,7 +670,9 @@ function commitsCard(
       ).join("")
     }</div>`;
   const rows = hOrder.map((h) =>
-    `<div class="hrow" style="${grid}"><span class="hname lg" data-h="${hKey(h)}">${esc(h)}</span>${
+    `<div class="hrow" style="${grid}"><span class="hname lg" data-h="${palette.keyOf(h)}">${
+      esc(h)
+    }</span>${
       keys.map((k) => {
         const v = cnt(k, h);
         return `<span class="hc b${bucket(v, peakCell)}" ${
@@ -619,7 +749,7 @@ const radii=(cs,w)=>[cs.borderTopLeftRadius,cs.borderTopRightRadius,cs.borderBot
 const shrink=(q,n)=>q.map(v=>Math.max(0,v-n));
 const path=(b,q)=>{x.beginPath();x.roundRect(b.x,b.y,Math.max(0,b.w),Math.max(0,b.h),q)};
 const hatch=b=>{const T=Math.round(6*Math.SQRT2*S),h=T/2,tile=d.createElement("canvas");tile.width=tile.height=T;const g=tile.getContext("2d");if(!g)return null;const v=getComputedStyle(d.documentElement);
-g.fillStyle=v.getPropertyValue("--track").trim();g.fillRect(0,0,T,T);g.fillStyle=v.getPropertyValue("--unknown").trim();
+g.fillStyle=v.getPropertyValue("--track").trim();g.fillRect(0,0,T,T);g.fillStyle=v.getPropertyValue("--f-Unknown").trim();
 [[[0,0],[h,0],[0,h]],[[T,0],[T,h],[h,T],[0,T]]].forEach(p=>{g.beginPath();p.forEach(([a,c],i)=>i?g.lineTo(a,c):g.moveTo(a,c));g.closePath();g.fill()});
 const p=x.createPattern(tile,"repeat");if(p)p.setTransform(new DOMMatrix().translate(b.x,b.y).scale(1/S));return p};
 const paint=(cs,b)=>{if(b.w<=0||b.h<=0)return;const q=radii(cs,b.w),bg=color(cs.backgroundColor);
@@ -796,10 +926,13 @@ export function renderHtml(
   const remoteChrome = chrome
     ? `\n${chrome.shortfall ? `<div class="receipt">${esc(chrome.shortfall)}</div>` : ""}`
     : "";
+  // Harness colours for the page: one mapping feeds the share card, the
+  // columns, the legend, the heatmap and the ranked cards.
+  const palette = harnessPalette(pageHarnesses(total));
   // Ranked cards: bars scaled to the card's top value, share in tooltips.
   const byHarness = rankedRows(
     [
-      ...rankRows(total.by_harness, "harnesses", total.ai_commits, hKey),
+      ...rankRows(total.by_harness, "harnesses", total.ai_commits, palette.keyOf),
       ...unattrRow,
     ],
     "bar",
@@ -809,7 +942,7 @@ export function renderHtml(
       total.by_harness_model,
       "models",
       total.ai_commits,
-      (k) => hKey(k.slice(0, k.indexOf(" ("))),
+      (k) => palette.keyOf(k.slice(0, k.indexOf(" ("))),
     ),
     "bar2",
   );
@@ -821,9 +954,14 @@ export function renderHtml(
     : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Contribution</title><style>
-:root{--bg:#f7f6f3;--card:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e6e4de;--track:#efede8;
---anthropic:#d97757;--openai:#10a37f;--openweight:#5b7cfa;--google:#e3a008;--unknown:#a8a6a0;--human:#64748b}
-@media (prefers-color-scheme:dark){:root{--bg:#151514;--card:#1f1f1d;--ink:#ecebe7;--mute:#a09e98;--line:#2e2d2a;--track:#2a2926;--human:#94a3b8;--unknown:#8c8984}}
+/* Chrome tokens: the page, ink, muted text, rules and tracks. Every colour
+   that means something (card, families, harnesses) comes from the palette. */
+:root{--bg:#f7f6f3;--ink:#1d1d1b;--mute:#6b6a66;--line:#e6e4de;--track:#efede8;${
+    paletteVars(palette, "light")
+  }}
+@media (prefers-color-scheme:dark){:root{--bg:#151514;--ink:#ecebe7;--mute:#a09e98;--line:#2e2d2a;--track:#2a2926;${
+    paletteVars(palette, "dark")
+  }}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif}
 main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;max-width:1080px;margin:0 auto;padding:28px 16px 48px}
 main>*{grid-column:1/-1;min-width:0}h1{font-size:24px;margin:0 0 4px;letter-spacing:-.01em}
@@ -840,26 +978,24 @@ main>*{grid-column:1/-1;min-width:0}h1{font-size:24px;margin:0 0 4px;letter-spac
 .full{grid-column:1/-1}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;color:var(--mute)}.lg{display:inline-flex;align-items:center;gap:6px}
 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
-.f-Anthropic{background:var(--anthropic);--hc:var(--anthropic)}.f-OpenAI{background:var(--openai);--hc:var(--openai)}.f-Openweight{background:var(--openweight);--hc:var(--openweight)}.f-Google{background:var(--google);--hc:var(--google)}.f-Unknown{background:repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px),var(--track);--hc:var(--unknown)}.f-Unattributed{background:var(--human);--hc:var(--human)}
+${FAMILY_RULES}
 .stack{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--track)}.seg{display:block;height:100%}
 .srow{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;margin:8px 0;font-size:12.5px;color:var(--mute)}
 .brow{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 104px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
 @media (max-width:759px){.brow{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px}}
 .blabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btrack{height:10px;background:var(--track);border-radius:5px;overflow:hidden}
-.bar{display:block;height:100%;background:var(--hc,var(--anthropic));border-radius:5px}.bar2{display:block;height:100%;background:var(--hc,var(--openweight));border-radius:5px}.bar,.bar2{min-width:2px}
+.bar,.bar2{display:block;height:100%;background:var(--hc,var(--h-${OTHER_KEY}));border-radius:5px}.bar,.bar2{min-width:2px}
 .bval{text-align:right;font-variant-numeric:tabular-nums}
-[data-h=other]{--hc:var(--mute)}
 .rn{display:block;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ftab{margin-top:14px}.ftab td:first-child{white-space:nowrap}.ftab .sw{margin-right:8px;border-radius:3px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
 .tw{overflow-x:auto;max-width:100%}.tw table{min-width:640px}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:8px 0}.note p:last-child{margin:0}.note summary{cursor:pointer;color:var(--ink)}
-:root{--h-claude:var(--anthropic);--h-codex:var(--openai);--h-ollamapi:var(--openweight);--h-pi:#4682b4;--h-cursor:#8b5cf6;--h-dsf:#14b8a6;--h-pensi:#f59e0b;--h-unattr:var(--human);--h-x:#c0709a}
-.hs{background:var(--hc,var(--h-x))}
-[data-h=claude]{--hc:var(--h-claude)}[data-h=codex]{--hc:var(--h-codex)}[data-h=ollamapi]{--hc:var(--h-ollamapi)}[data-h=pi]{--hc:var(--h-pi)}[data-h=cursor]{--hc:var(--h-cursor)}[data-h=dsf]{--hc:var(--h-dsf)}[data-h=pensi]{--hc:var(--h-pensi)}[data-h=unattr]{--hc:var(--h-unattr)}[data-h=x]{--hc:var(--h-x)}
-[data-h=unknown]{--hc:var(--unknown)}
-.hseg{display:block;width:100%;height:var(--c);background:var(--hc,var(--h-x));outline-offset:-2px}.cseg{display:block;width:100%;height:var(--c);outline-offset:-2px}.hseg:last-child,.cseg:last-child{border-radius:4px 4px 0 0}
-.hseg[data-h=unknown],.lg[data-h=unknown] .hs{background:repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px),var(--track)}
+${harnessColourRules(palette)}
+.hs{background:var(--hc,var(--h-${OTHER_KEY}))}
+[data-h=unknown]{--hc:var(--f-Unknown)}
+.hseg{display:block;width:100%;height:var(--c);background:var(--hc,var(--h-${OTHER_KEY}));outline-offset:-2px}.cseg{display:block;width:100%;height:var(--c);outline-offset:-2px}.hseg:last-child,.cseg:last-child{border-radius:4px 4px 0 0}
+.hseg[data-h=unknown],.lg[data-h=unknown] .hs{background:${HATCH},var(--track)}
 .mwrap{overflow-x:auto}.cgrid{display:grid;gap:4px;height:216px}
 .hcol{display:flex;flex-direction:column;align-items:center;container-type:inline-size}
 .htot{font-size:11px;line-height:16px;color:var(--mute);max-width:100%;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -868,7 +1004,7 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .views input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
 .views label{font-size:12px;line-height:1.2;color:var(--mute);cursor:pointer;padding:4px 11px;border:1px solid var(--line);border-radius:999px}
 .views input:checked+label{background:var(--track);color:var(--ink);border-color:var(--mute)}
-.views input:focus-visible+label{outline:2px solid var(--openweight);outline-offset:1px}
+.views input:focus-visible+label{outline:2px solid var(--ink);outline-offset:1px}
 .view-f,.legend.lg-f{display:none}
 .hchart:has(#v-family:checked) .view-h,.hchart:has(#v-family:checked) .legend.lg-h{display:none}
 .hchart:has(#v-family:checked) .view-f{display:grid}.hchart:has(#v-family:checked) .legend.lg-f{display:flex}
@@ -881,11 +1017,11 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .tgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);cursor:pointer}.hh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;position:relative;padding-right:38px;margin-bottom:12px}.hh h2{margin:0;flex:1 1 auto;min-width:0}
 .tgl input{position:absolute;opacity:0}.tk{width:28px;height:16px;border-radius:8px;background:var(--track);border:1px solid var(--line);position:relative}
 .tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
-.tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--openweight)}
+.tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--ink)}
 .hchart:has(#hshare:checked) .hseg,.hchart:has(#hshare:checked) .cseg{height:var(--s)}.hchart:has(#hshare:checked) .hbar{height:100%}
 @media (prefers-reduced-motion:no-preference){.hseg,.cseg{transition:height .2s ease}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}.wbtn{transition:opacity .15s ease}}
 .hchart:has([data-h]:hover) [data-h]{opacity:.25}.hchart:has([data-h]:focus-visible) [data-h]{opacity:.25}
-.hchart:has([data-h=claude]:is(:hover,:focus-visible)) [data-h=claude],.hchart:has([data-h=codex]:is(:hover,:focus-visible)) [data-h=codex],.hchart:has([data-h=ollamapi]:is(:hover,:focus-visible)) [data-h=ollamapi],.hchart:has([data-h=pi]:is(:hover,:focus-visible)) [data-h=pi],.hchart:has([data-h=cursor]:is(:hover,:focus-visible)) [data-h=cursor],.hchart:has([data-h=dsf]:is(:hover,:focus-visible)) [data-h=dsf],.hchart:has([data-h=pensi]:is(:hover,:focus-visible)) [data-h=pensi],.hchart:has([data-h=unknown]:is(:hover,:focus-visible)) [data-h=unknown],.hchart:has([data-h=unattr]:is(:hover,:focus-visible)) [data-h=unattr],.hchart:has([data-h=x]:is(:hover,:focus-visible)) [data-h=x]{opacity:1}
+${harnessIsolate(palette)}
 .hseg:hover,.hseg:focus-visible,.cseg:hover,.cseg:focus-visible{background:color-mix(in oklch,var(--hc) 80%,var(--ink))}
 .lg em{font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
 .hmap{margin-top:16px}.hhead{font-size:12px;color:var(--mute);margin-bottom:6px}
@@ -903,11 +1039,11 @@ ${
       ? `${remoteStyles}\n`
       : ""
   }.sharebtn{position:absolute;top:0;right:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
-.sharebtn[hidden]{display:none}.mast:hover .sharebtn,.sharebtn:focus-visible{opacity:1;pointer-events:auto}.mast:hover .sharebtn{transition-delay:.15s}.sharebtn:hover{color:var(--ink);border-color:var(--mute)}.sharebtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s}.sharebtn:focus-visible{outline:2px solid var(--openweight);outline-offset:1px}.sharebtn svg{width:16px;height:16px;display:block}
+.sharebtn[hidden]{display:none}.mast:hover .sharebtn,.sharebtn:focus-visible{opacity:1;pointer-events:auto}.mast:hover .sharebtn{transition-delay:.15s}.sharebtn:hover{color:var(--ink);border-color:var(--mute)}.sharebtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s}.sharebtn:focus-visible{outline:2px solid var(--ink);outline-offset:1px}.sharebtn svg{width:16px;height:16px;display:block}
 .sharemsg{position:absolute;top:34px;right:0;max-width:min(320px,100%);font-size:12px;line-height:1.45;color:var(--ink)}.sharemsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 .wcv{position:relative}
 .wbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
-.wbtn[hidden]{display:none}.wcv:has(>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}.wbtn:hover{opacity:1;pointer-events:auto;color:var(--ink);border-color:var(--mute)}.wcv .wbtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s;outline:2px solid var(--openweight);outline-offset:1px}.wbtn svg{width:16px;height:16px;display:block}
+.wbtn[hidden]{display:none}.wcv:has(>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}.wbtn:hover{opacity:1;pointer-events:auto;color:var(--ink);border-color:var(--mute)}.wcv .wbtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s;outline:2px solid var(--ink);outline-offset:1px}.wbtn svg{width:16px;height:16px;display:block}
 #wmsg{position:absolute;left:0;top:0;margin:0;max-width:320px;font-size:12px;line-height:1.45;color:var(--ink)}#wmsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 </style></head><body><main>
 <header class="mast"><h1>AI Contribution</h1>
@@ -918,7 +1054,7 @@ ${
     total.commits > 0
       ? `${leadCard(total, keys, winRange, prevMonth)}
 ${stripCard(total, life)}
-${commitsCard(total, keys, partialKey, winRange)}
+${commitsCard(total, palette, keys, partialKey, winRange)}
 <div class="card full wcv">${
         widgetRow("Month by month", "month-by-month", winRange)
       }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>

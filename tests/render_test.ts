@@ -1,5 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
-import { renderHtml, shareCardData } from "../src/render.ts";
+import { harnessPalette, pageHarnesses, renderHtml, shareCardData } from "../src/render.ts";
+import { CARD, FAMILY_COLORS, HARNESS_COLORS } from "../src/palette.ts";
+import type { Tone } from "../src/palette.ts";
 import type { Summary, Totals } from "../src/types.ts";
 
 const mk = (commits: number, ai: number): Summary => ({
@@ -229,7 +231,7 @@ Deno.test("one monthly card with a CSS-only view switch", () => {
   // The chips are labels next to their inputs: keyboard focus shows on them.
   assertStringIncludes(
     style,
-    ".views input:focus-visible+label{outline:2px solid var(--openweight)",
+    ".views input:focus-visible+label{outline:2px solid var(--ink)",
   );
   assertStringIncludes(style, ".views input:checked+label{");
   assert(!/\.views input\{[^}]*display:none/.test(style));
@@ -491,8 +493,11 @@ Deno.test("ranked cards: bars scale to the top value; name and count on the row,
     html,
     '<div class="brow" data-h="claude" title="Claude (opus 5.5): 5 commits, 100% of AI-assisted commits"><span class="blabel">Claude (opus 5.5)</span><span class="btrack"><span class="bar2" style="width:100.0%"></span>',
   );
-  assertStringIncludes(style, "background:var(--hc,var(--anthropic))");
-  assertStringIncludes(style, "background:var(--hc,var(--openweight))");
+  // Both bar classes take the row's harness colour; the fallback is Other.
+  assertStringIncludes(
+    style,
+    ".bar,.bar2{display:block;height:100%;background:var(--hc,var(--h-other))",
+  );
   // The largest value fills the track; the rest follow it.
   const scaled = renderHtml({
     ...total,
@@ -549,7 +554,7 @@ Deno.test("ranked cards: past six harnesses the rest fold into one grey Other ro
     '<div class="brow" data-h="other" title="Other, DSF 5 · pensi-agent 1: 6 commits, 4% of AI-assisted commits"><span class="blabel">Other (2 harnesses)</span><span class="btrack"><span class="bar" style="width:12.0%"></span></span><span class="bval">6</span></div>',
   );
   assert(!many.includes('<span class="blabel">DSF'));
-  assertStringIncludes(style, "[data-h=other]{--hc:var(--mute)}");
+  assertStringIncludes(style, "[data-h=other]{--hc:var(--h-other)}");
   // Six or fewer: every harness keeps its own row and colour, no Other.
   const { "pensi-agent": _drop, ...six } = seven;
   const few = harnessCard(
@@ -1105,6 +1110,166 @@ Deno.test("tracer script: layout walk, exclusions, strings and copy pipeline", (
 
 Deno.test("guard: the stylesheet uses only paint features the tracer handles", () => {
   assert(!/box-shadow|url\(|drop-shadow/.test(style));
-  const hatch = "repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px)";
+  const hatch = "repeating-linear-gradient(135deg,var(--f-Unknown) 0 3px,transparent 3px 6px)";
+  // The family swatch and the chart hatch are the only gradients.
+  assert(style.split(hatch).length - 1 === 2);
   assert(!style.replaceAll(hatch, "").includes("gradient("));
+});
+
+// --- Palette wiring ---------------------------------------------------------
+
+/** Every hex value the palette defines, both themes. */
+function paletteHexes(): Set<string> {
+  const out = new Set<string>();
+  const add = (tone: Tone): void => {
+    out.add(tone.light.toLowerCase());
+    out.add(tone.dark.toLowerCase());
+  };
+  add(CARD);
+  for (const tone of Object.values(HARNESS_COLORS)) add(tone);
+  for (const tone of Object.values(FAMILY_COLORS)) add(tone);
+  return out;
+}
+
+Deno.test("render.ts holds no palette colour literal: the page reads every colour from the palette", () => {
+  const source = new TextDecoder().decode(
+    Deno.readFileSync(new URL("../src/render.ts", import.meta.url)),
+  );
+  const literals = new Set(
+    [...source.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()),
+  );
+  // No palette value (card, harness or family, either theme) is in the source.
+  const leaked = [...paletteHexes()].filter((h) => literals.has(h));
+  assertEquals(leaked, []);
+  // The hex values that remain are the chrome tokens only: page background,
+  // ink, muted text, rules and tracks, light and dark. They mean nothing
+  // beyond the page's own furniture, so they stay out of the palette.
+  assertEquals([...literals].sort(), [
+    "#151514", // page background, dark
+    "#1d1d1b", // ink, light
+    "#2a2926", // track, dark
+    "#2e2d2a", // line, dark
+    "#6b6a66", // muted text, light
+    "#a09e98", // muted text, dark
+    "#e6e4de", // line, light
+    "#ecebe7", // ink, dark
+    "#efede8", // track, light
+    "#f7f6f3", // page background, light
+  ]);
+});
+
+Deno.test("the page defines one custom property per harness key from the palette, per theme", () => {
+  const light = style.slice(0, style.indexOf("@media (prefers-color-scheme:dark)"));
+  const dark = style.slice(style.indexOf("@media (prefers-color-scheme:dark)"));
+  // The fixture draws Claude and Unattributed only, so the page defines
+  // those two and Other, nothing else.
+  assertEquals(light.match(/--h-[a-z0-9]+:/g), ["--h-claude:", "--h-unattr:", "--h-other:"]);
+  assertStringIncludes(light, `--h-claude:${HARNESS_COLORS.claude.light}`);
+  assertStringIncludes(light, `--h-unattr:${FAMILY_COLORS.Unattributed.light}`);
+  assertStringIncludes(light, `--h-other:${HARNESS_COLORS.other.light}`);
+  assertStringIncludes(dark, `--h-claude:${HARNESS_COLORS.claude.dark}`);
+  assertStringIncludes(dark, `--h-other:${HARNESS_COLORS.other.dark}`);
+  // Surfaces and families follow the same theme switch.
+  assertStringIncludes(light, `--card:${CARD.light}`);
+  assertStringIncludes(dark, `--card:${CARD.dark}`);
+  assertEquals(light.match(/--f-[A-Za-z]+:/g)?.map((m) => m.slice(0, -1)), [
+    "--f-Anthropic",
+    "--f-OpenAI",
+    "--f-Openweight",
+    "--f-Google",
+    "--f-Unknown",
+    "--f-Unattributed",
+  ]);
+  assertStringIncludes(light, `--f-Anthropic:${FAMILY_COLORS.Anthropic.light}`);
+  assertStringIncludes(dark, `--f-Unattributed:${FAMILY_COLORS.Unattributed.dark}`);
+  assertStringIncludes(light, `--f-Unknown:${FAMILY_COLORS.Unknown.light}`);
+  // Unknown stays hatched in its own tone.
+  assertStringIncludes(
+    style,
+    `.f-Unknown{background:repeating-linear-gradient(135deg,var(--f-Unknown) 0 3px,transparent 3px 6px),var(--track);--hc:var(--f-Unknown)}`,
+  );
+  // A colour rule and a hover-isolate rule exist per present key, and no
+  // rule names a key the page does not draw.
+  for (const k of ["claude", "unattr", "other"]) {
+    assertStringIncludes(style, `[data-h=${k}]{--hc:var(--h-${k})}`);
+    assertStringIncludes(
+      style,
+      `.hchart:has([data-h=${k}]:is(:hover,:focus-visible)) [data-h=${k}]`,
+    );
+  }
+  assert(!style.includes("data-h=pi]"));
+});
+
+Deno.test("an unknown harness takes a free hue; the next ones join Other", () => {
+  // Five named harnesses, so DSF's hue is free. The sixth name (unknown to
+  // the palette) takes it; the seventh and eighth both fold into Other grey.
+  const names = [
+    "Claude",
+    "Codex",
+    "Ollama/PI",
+    "PI",
+    "Cursor",
+    "pensi-agent",
+    "acme-bot",
+    "zeta",
+    "Unattributed",
+  ];
+  const p = harnessPalette(names);
+  assertEquals(p.keyOf("pensi-agent"), "u1");
+  assertEquals(p.tones.u1, HARNESS_COLORS.dsf);
+  assertEquals(p.keyOf("acme-bot"), "other");
+  assertEquals(p.keyOf("zeta"), "other");
+  assertEquals(p.tones.other, HARNESS_COLORS.other);
+  // Named harnesses keep their own hues; Unattributed its neutral.
+  assertEquals(p.tones.claude, HARNESS_COLORS.claude);
+  assertEquals(p.tones.unattr, FAMILY_COLORS.Unattributed);
+  // Every name has a distinct key unless it shares the Other series. Keys
+  // run in the page's order, named ones first, then Other.
+  assertEquals(p.order, ["claude", "codex", "ollamapi", "pi", "cursor", "unattr", "u1", "other"]);
+  // With all six named present, nothing is free: the seventh name is Other.
+  const full = harnessPalette([...names.slice(0, 5), "DSF", "pensi-agent"]);
+  assertEquals(full.keyOf("pensi-agent"), "other");
+  assertEquals(full.order.includes("u1"), false);
+  // Order is the page's own: the same names in another order swap the hue.
+  const swapped = harnessPalette(["pensi-agent", ...names.slice(0, 5)]);
+  assertEquals(swapped.tones[swapped.keyOf("pensi-agent")], HARNESS_COLORS.dsf);
+  assertEquals(swapped.keyOf("pensi-agent"), "u1");
+  // Deterministic: the same names give the same keys, tones and order.
+  const again = harnessPalette(names);
+  assertEquals([again.keys, again.tones, again.order], [p.keys, p.tones, p.order]);
+});
+
+Deno.test("the page's own harness list drives the palette; the same mapping feeds every data-h", () => {
+  const t: Totals = {
+    ...total,
+    by_harness: { Claude: 3, "pensi-agent": 2, Cursor: 1 },
+    ai_commits: 6,
+    by_harness_model: { "pensi-agent (glm)": 2, "Claude (opus)": 3 },
+    month_detail: {
+      "2026-12": {
+        commits: 6,
+        ai: 6,
+        lines: 10,
+        ai_lines: 10,
+        harness: { Claude: 3, "pensi-agent": 2, Cursor: 1 },
+      },
+    },
+  };
+  assertEquals(pageHarnesses(t), ["Claude", "pensi-agent", "Cursor"]);
+  const h = renderHtml(t, {});
+  // The unknown name took DSF's hue (free here), as key u1, everywhere.
+  assertStringIncludes(h, "--h-u1:" + HARNESS_COLORS.dsf.light);
+  assertStringIncludes(h, 'data-h="u1" data-t="2026-12 · pensi-agent: 2 commits (33%)"');
+  assertStringIncludes(h, '<span class="lg" data-h="u1" tabindex="0">');
+  assertStringIncludes(h, '<span class="hname lg" data-h="u1">pensi-agent</span>');
+  assertStringIncludes(
+    h,
+    '<div class="brow" data-h="u1" title="pensi-agent (glm): 2 commits, 33% of AI-assisted commits">',
+  );
+  assertStringIncludes(h, "[data-h=u1]{--hc:var(--h-u1)}");
+  assertStringIncludes(h, ".hchart:has([data-h=u1]:is(:hover,:focus-visible)) [data-h=u1]");
+  assertEquals(h.split('data-h="x"').length - 1, 0);
+  // The share card's bar reads the same custom properties.
+  const seg = shareCardData(t, new Date(2026, 11, 15));
+  assertEquals(seg.segments.map((g) => g.color), ["--h-claude", "--h-u1", "--h-other"]);
 });
