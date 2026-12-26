@@ -177,11 +177,10 @@ flowchart LR
   them is a code change beyond copy.
 - Chart window toggles (3m/6m/1yr): the charts now cap at one year, matching the Month by month
   table. Shorter spans would need a toggle control and re-anchoring the minimum-width padding.
-- Follow-ups from the dashboard redesign, none in the approved design: per-segment values for a
-  sighted keyboard user (today only the month table and the screen-reader tables carry them); a
-  visible sign that the chart and tables scroll sideways inside their card on a phone; a visible cue
-  for GitHub mode (today only the Definitions text says it); the Top models fold is by model rank,
-  not by harness. The CLI now follows the Command Line Interface Guidelines, which changed exit
+- Beyond the approved design, the page now names GitHub mode in its subtitle, shows a fade where a
+  chart or table scrolls sideways on a phone, and folds Top models by harness. Still open:
+  per-segment values for a sighted keyboard user (today only the month table and the screen-reader
+  tables carry them). The CLI follows the Command Line Interface Guidelines, which changed exit
   codes and removed the match-everyone fallback (hence v0.6.0).
 
 ## Pointers
