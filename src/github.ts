@@ -82,7 +82,32 @@ function errorsOf(root: Record<string, unknown>): GraphQLError[] {
   });
 }
 
-async function request(
+const SIGN_IN =
+  "I could not find your GitHub sign-in, so please sign in with gh or set GITHUB_TOKEN, then try again.";
+
+/** One plain sentence for a failed request: no sign-in, no connection, a
+ * timeout, the rate limit, or GitHub's own words for anything else. */
+export function requestFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/401|unauthorized|bad credentials/i.test(message)) return SIGN_IN;
+  if (/rate limit/i.test(message)) {
+    return "GitHub's rate limit was reached, so wait about an hour and try again.";
+  }
+  if (
+    error instanceof DOMException && error.name === "TimeoutError" ||
+    /timed? ?out|timeout/i.test(message)
+  ) {
+    return `GitHub did not answer within ${TIMEOUT_SECONDS} seconds. Try again.`;
+  }
+  if (error instanceof TypeError || /fetch|network|connect|ECONN|DNS/i.test(message)) {
+    return "Could not reach api.github.com. Check your connection and try again.";
+  }
+  return `GitHub request failed: ${message}`;
+}
+
+/** Send one GraphQL query and return its data. A GraphQL error is reported as
+ * a plain sentence built from GitHub's message, never as raw JSON. */
+export async function request(
   fetcher: Fetcher,
   query: string,
   variables: Record<string, unknown>,
@@ -91,24 +116,22 @@ async function request(
   try {
     response = await fetcher(query, variables);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "network error";
-    if (/401|unauthorized|bad credentials/i.test(message)) {
-      throw new Error(
-        "I could not find your GitHub sign-in, so please sign in with gh or set GITHUB_TOKEN, then try again.",
-      );
-    }
-    throw new Error(`GitHub request failed: ${message}`);
+    throw new Error(requestFailure(error));
   }
   const root = record(response, "response");
   const errors = errorsOf(root);
   if (errors.length) {
-    const message = errors[0].message;
-    if (/401|unauthorized|bad credentials/i.test(message)) {
+    const first = errors[0].message;
+    if (/401|unauthorized|bad credentials/i.test(first)) throw new Error(SIGN_IN);
+    if (/rate limit/i.test(first)) {
       throw new Error(
-        "I could not find your GitHub sign-in, so please sign in with gh or set GITHUB_TOKEN, then try again.",
+        "GitHub's rate limit was reached, so wait about an hour and try again.",
       );
     }
-    throw new Error(`GitHub request failed: ${message}`);
+    const more = errors.length > 1
+      ? ` (${errors.length - 1} more error${errors.length === 2 ? "" : "s"})`
+      : "";
+    throw new Error(`GitHub request failed: ${first}${more}`);
   }
   return record(root.data, "data");
 }
@@ -248,14 +271,24 @@ export async function resolveLogin(fetcher: Fetcher): Promise<string> {
   }
 }
 
+export const TIMEOUT_SECONDS = 30;
+
 export function createGitHubFetcher(token: string): Fetcher {
   return async (query, variables) => {
     const response = await fetch("https://api.github.com/graphql", {
       method: "POST",
       headers: { authorization: `bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(TIMEOUT_SECONDS * 1000),
     });
     if (response.status === 401) throw new Error("401 unauthorized");
+    if (response.status === 403 || response.status === 429) {
+      // A 403 with nothing left in the budget is the rate limit; any other
+      // 403 is a refusal and keeps its status.
+      if (response.headers.get("x-ratelimit-remaining") === "0" || response.status === 429) {
+        throw new Error(`${response.status} rate limit`);
+      }
+    }
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     return await response.json();
   };

@@ -1,6 +1,15 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "jsr:@std/assert@^1";
 import { basename } from "jsr:@std/path@^1";
-import { CliIo, EXIT_USAGE, HELP, incompleteLine, parseCli, run, VERSION } from "../src/main.ts";
+import {
+  CliIo,
+  EXIT_USAGE,
+  HELP,
+  incompleteLine,
+  parseCli,
+  run,
+  suggestionFor,
+  VERSION,
+} from "../src/main.ts";
 import type { Authors } from "../src/git.ts";
 
 const anyAuthor: () => Promise<Authors> = () =>
@@ -11,16 +20,22 @@ const ok = (r: ReturnType<typeof parseCli>): r is
   & ReturnType<typeof parseCli>
   & { error?: never } => !("error" in r);
 
+/** Everything the tool said, in order, tagged by stream. */
 const capture = (): {
   io: CliIo;
+  /** stdout: the `wrote` line only. */
   lines: string[];
+  /** stderr lines. */
   progress: string[];
+  /** live updates. */
+  live: string[];
   events: string[];
   errs: string[];
   opened: string[];
 } => {
   const lines: string[] = [],
     progress: string[] = [],
+    live: string[] = [],
     events: string[] = [],
     errs: string[] = [],
     opened: string[] = [];
@@ -28,18 +43,27 @@ const capture = (): {
     io: {
       out: (t) => {
         lines.push(t);
-        events.push(t);
+        events.push(`out ${t}`);
       },
       progress: (t) => {
         progress.push(t);
-        events.push(t);
+        events.push(`err ${t}`);
       },
-      err: (t) => errs.push(t),
+      live: (t) => {
+        live.push(t);
+        events.push(`live ${t}`);
+      },
+      liveEnd: () => events.push("live-end"),
+      err: (t) => {
+        errs.push(t);
+        events.push(`err ${t}`);
+      },
       open: (f) => opened.push(f),
       authors: anyAuthor,
     },
     lines,
     progress,
+    live,
     events,
     errs,
     opened,
@@ -65,8 +89,32 @@ Deno.test("parseCli: remote default, local options, help, version", () => {
   }
 });
 
-Deno.test("parseCli: usage errors", () => {
-  assertEquals("error" in parseCli(["--nope"]), true);
+Deno.test("parseCli: --local=DIR, a leading ~, help and version anywhere", () => {
+  const home = Deno.env.get("HOME") ?? "";
+  const eq = parseCli(["--local=/tmp/scan"]);
+  if (ok(eq)) assertEquals(eq, { mode: "local", dir: "/tmp/scan" });
+  const tilde = parseCli(["--local=~/work"]);
+  if (ok(tilde)) assertEquals(tilde, { mode: "local", dir: `${home}/work` });
+  const space = parseCli(["--local", "~/work"]);
+  if (ok(space)) assertEquals(space, { mode: "local", dir: `${home}/work` });
+  assertEquals("error" in parseCli(["--local="]), true);
+  for (const args of [["-h"], ["--local", "-h"], ["--nope", "--help"], ["--help", "x"]]) {
+    assertEquals(parseCli(args), { mode: "help" }, args.join(" "));
+  }
+  for (const args of [["-v"], ["-V", "x"], ["--version"], ["--local=.", "--version"]]) {
+    assertEquals(parseCli(args), { mode: "version" }, args.join(" "));
+  }
+});
+
+Deno.test("parseCli: usage errors, with a suggestion only within two edits", () => {
+  const typo = parseCli(["--loca"]);
+  assertEquals("error" in typo && typo.error, "Unknown option: --loca. Did you mean --local?");
+  const noGuess = parseCli(["--nope"]);
+  assertEquals("error" in noGuess && noGuess.error, "Unknown option: --nope.");
+  assertEquals(suggestionFor("--versoin"), "--version");
+  assertEquals(suggestionFor("--vresion"), "--version");
+  assertEquals(suggestionFor("--xyz"), undefined);
+  assertEquals(suggestionFor("-x"), undefined);
   const bare = parseCli(["/tmp/scan"]);
   assertEquals("error" in bare && bare.error.includes("--local"), true);
   assertEquals("error" in parseCli(["--local", "a", "b"]), true);
@@ -95,7 +143,7 @@ Deno.test("run: usage error goes to stderr with exit 2", async () => {
   const { io, lines, errs } = capture();
   assertEquals(await run(["--nope"], io), EXIT_USAGE);
   assertEquals(lines.length, 0);
-  assertStringIncludes(errs[0], "CLI_USAGE");
+  assertEquals(errs, ["Unknown option: --nope. Nothing was run. See: gitstats --help."]);
 });
 
 Deno.test("run: missing scan dir fails fast, no empty dashboard", async () => {
@@ -103,7 +151,13 @@ Deno.test("run: missing scan dir fails fast, no empty dashboard", async () => {
   const missing = "/no-such-dir-gitstats-test";
   assertEquals(await run(["--local", missing], io), EXIT_USAGE);
   assertEquals(lines.length, 0);
-  assertStringIncludes(errs[0], `no such directory: ${missing}`);
+  assertEquals(errs, [`There is no directory at ${missing}. Nothing was run.`]);
+});
+
+Deno.test("run: help lists an example, the exit codes and the docs link", () => {
+  assertStringIncludes(HELP, "gitstats --local ~/work");
+  assertStringIncludes(HELP, "Exit codes:");
+  assertStringIncludes(HELP, "Docs and issues: https://github.com/oocoder/gitstats/issues");
 });
 
 Deno.test("run: dashboard from a fixture repo — write, no real open", async () => {
@@ -134,8 +188,13 @@ Deno.test("run: dashboard from a fixture repo — write, no real open", async ()
     `Found 1 repo under ${root}. Reading your commit history.`,
     `Reading fixture (1/1).`,
   ]);
-  assertEquals(lines[0], `wrote ${out}`);
-  assertEquals(events, [...progress, `wrote ${out}`]);
+  // stdout carries the file; stderr carries the progress, and it comes first.
+  assertEquals(lines, [`wrote ${out}`]);
+  assertEquals(events, [
+    `err Found 1 repo under ${root}. Reading your commit history.`,
+    "err Reading fixture (1/1).",
+    `out wrote ${out}`,
+  ]);
   assertEquals(opened, [out]);
   const html = Deno.readTextFileSync(out);
   assertStringIncludes(html, "AI Contribution");
@@ -149,13 +208,37 @@ Deno.test("run: dashboard from a fixture repo — write, no real open", async ()
   Deno.removeSync(root, { recursive: true });
 });
 
-Deno.test("run: progress reports an empty repo list", async () => {
+Deno.test("run: no repos under the directory leaves the dashboard untouched", async () => {
   const root = Deno.makeTempDirSync();
+  const out = `${root}/dashboard.html`;
+  Deno.writeTextFileSync(out, "earlier dashboard");
   const c = capture();
-  const { io, progress } = c;
-  Object.defineProperty(io, "dashboardFile", { value: `${root}/dashboard.html` });
-  assertEquals(await run(["--local", root], io), 0);
-  assertEquals(progress, [`Found 0 repos under ${root}.`]);
+  const { io, lines, opened } = c;
+  Object.defineProperty(io, "dashboardFile", { value: out });
+  assertEquals(await run(["--local", root], io), 1);
+  assertEquals(
+    c.errs,
+    [`No git repos found under ${root} (searched 3 levels down). Nothing was written.`],
+  );
+  assertEquals(lines, []);
+  assertEquals(opened, []);
+  assertEquals(Deno.readTextFileSync(out), "earlier dashboard");
+  Deno.removeSync(root, { recursive: true });
+});
+
+Deno.test("run: when opening fails the file is still written and the run exits 0", async () => {
+  const root = Deno.makeTempDirSync();
+  fixtureRepo(root, "repo");
+  const c = capture();
+  Object.defineProperty(c.io, "dashboardFile", { value: `${root}/dashboard.html` });
+  Object.assign(c.io, {
+    open: () => {
+      throw new Error("no opener");
+    },
+  });
+  assertEquals(await run(["--local", root], c.io), 0);
+  assertEquals(c.lines, [`wrote ${root}/dashboard.html`]);
+  assertEquals(c.errs, ["Could not open it for you. Open the file above in a browser."]);
   Deno.removeSync(root, { recursive: true });
 });
 
@@ -223,14 +306,22 @@ Deno.test("run: remote sync writes chrome; local render has none", async () => {
     }) as Fetcher,
   });
   assertEquals(await run([], io), 0);
+  // Start, the live line and its end, and Done go to stderr; stdout carries
+  // only the file, and the live line ends before anything else is said.
+  assertEquals(c.lines, [`wrote ${output}`]);
+  assertEquals(c.progress, [
+    "First sync takes a few minutes. Later syncs take seconds.",
+    "Done. Found 1 commits across 1 repos. Your dashboard is ready.",
+  ]);
+  assertEquals(c.live, ["Syncing from GitHub... 1 repos checked, 1 new commits found."]);
+  assertEquals(c.events.map((e) => e.split(" ")[0]), ["err", "live", "live-end", "err", "out"]);
   const remoteHtml = Deno.readTextFileSync(output);
   // No badge, no bookkeeping: the footnote carries the provenance fact.
   assertEquals(remoteHtml.includes('class="mode"'), false);
   assertEquals(remoteHtml.includes("already saved"), false);
   assertStringIncludes(remoteHtml, "commits are counted on default branches only");
 
-  const localRoot = `${root}/local`;
-  Deno.mkdirSync(localRoot);
+  const localRoot = fixtureRepo(root, "local");
   const localIo = capture().io;
   Object.assign(localIo, {
     dashboardFile: `${root}/local.html`,

@@ -252,7 +252,7 @@ Deno.test("502 keeps cache and returns a shortfall; a later run succeeds", async
     assertEquals(partial.rows.length, 1);
     assertEquals(partial.failed, ["me/project"]);
     assertStringIncludes(partial.receipt.shortfall ?? "", "1 repository could not be read");
-    assertStringIncludes(partial.lastError ?? "", "502");
+    assertStringIncludes(partial.lastError ?? "", "GitHub request failed: 502");
     fail = false;
     const done = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(done.rows.length, 1);
@@ -305,6 +305,64 @@ Deno.test("atomic cache write leaves no temporary files", async () => {
       )).some((n) => n.endsWith(".tmp")),
       false,
     );
+  } finally {
+    await t.close();
+  }
+});
+
+Deno.test("three repo failures in a row stop the requests; the rest count as failed", async () => {
+  const t = await setup();
+  try {
+    let calls = 0;
+    const f: Fetcher = (q) => {
+      if (q.includes("query Repositories")) {
+        return Promise.resolve(
+          listing([
+            repo("r1", "me/a"),
+            repo("r2", "me/b"),
+            repo("r3", "me/c"),
+            repo("r4", "me/d"),
+            repo("r5", "me/e"),
+          ]),
+        );
+      }
+      calls++;
+      return Promise.reject(new Error("429 rate limit"));
+    };
+    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
+    assertEquals(calls, 3);
+    assertEquals(result.failed, ["me/a", "me/b", "me/c", "me/d", "me/e"]);
+    assertEquals(result.rows, []);
+    // The reason is the plain sentence, not GitHub's raw words.
+    assertEquals(
+      result.lastError,
+      "GitHub's rate limit was reached, so wait about an hour and try again.",
+    );
+    assertStringIncludes(result.receipt.shortfall ?? "", "5 repositories could not be read");
+  } finally {
+    await t.close();
+  }
+});
+
+Deno.test("a success between failures resets the count of three", async () => {
+  const t = await setup();
+  try {
+    let calls = 0;
+    const names = ["a", "b", "c", "d", "e", "f", "g"];
+    const f: Fetcher = (q, v) => {
+      if (q.includes("query Repositories")) {
+        return Promise.resolve(listing(names.map((n) => repo(`r-${n}`, `me/${n}`))));
+      }
+      calls++;
+      // b succeeds; a, c, d, e fail in a row; f and g are never asked.
+      return v.name === "b"
+        ? Promise.resolve(history([commit("b")], 1))
+        : Promise.reject(new Error("502 server error"));
+    };
+    const result = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
+    assertEquals(calls, 5);
+    assertEquals(result.failed, ["me/a", "me/c", "me/d", "me/e", "me/f", "me/g"]);
+    assertEquals(result.rows.map((r) => r.sha), ["b"]);
   } finally {
     await t.close();
   }

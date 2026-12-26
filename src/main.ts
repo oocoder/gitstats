@@ -1,9 +1,15 @@
 /** gitstats: sync GitHub history by default, or scan local repos with --local. */
 import { dirname, fromFileUrl, resolve } from "jsr:@std/path@^1";
-import { DEFAULT_AUTHORS_FILE } from "./git.ts";
 import { tmpdir } from "node:os";
 import { collect } from "./collect.ts";
-import { authorEmails, type Authors, findRepos, resolveAuthors } from "./git.ts";
+import {
+  authorEmails,
+  type Authors,
+  DEFAULT_AUTHORS_FILE,
+  expandHome,
+  findRepos,
+  resolveAuthors,
+} from "./git.ts";
 import { CliError, EXIT_FAILURE, EXIT_USAGE } from "./errors.ts";
 export { EXIT_USAGE } from "./errors.ts";
 import { summarize } from "./summarize.ts";
@@ -47,17 +53,71 @@ export type CliArgs =
   | { mode: "help" }
   | { mode: "version" };
 
-export function parseCli(argv: readonly string[]): CliArgs | { error: string } {
-  if (argv.length === 0) return { mode: "remote" };
-  if (argv.length === 1 && ["--help", "-h"].includes(argv[0])) return { mode: "help" };
-  if (argv.length === 1 && ["--version", "-V"].includes(argv[0])) return { mode: "version" };
-  if (argv[0] === "--local") {
-    if (argv.length > 2) return { error: `Unexpected argument: ${argv[2]}` };
-    if (argv[1]?.startsWith("-")) return { error: `Unknown option: ${argv[1]}` };
-    return { mode: "local", dir: argv[1] ?? DEFAULT_DIR };
+const LONG_FLAGS = ["--local", "--help", "--version"];
+
+/** Levenshtein distance, for "did you mean". */
+function edits(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        previous[j] + 1,
+        current[j - 1] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
   }
-  if (argv[0].startsWith("-")) return { error: `Unknown option: ${argv[0]}` };
-  return { error: `Pass --local before a directory: gitstats --local ${argv[0]}` };
+  return previous[b.length];
+}
+
+/** The real flag an unknown long flag is closest to, within two edits. */
+export function suggestionFor(flag: string): string | undefined {
+  if (!flag.startsWith("--")) return undefined;
+  let best: string | undefined;
+  let distance = 3;
+  for (const known of LONG_FLAGS) {
+    const d = edits(flag, known);
+    if (d < distance) {
+      distance = d;
+      best = known;
+    }
+  }
+  return best;
+}
+
+/** `-h` or `--help`, and `--version`, `-V` or `-v`, win wherever they appear. */
+export function parseCli(argv: readonly string[]): CliArgs | { error: string } {
+  let local = false;
+  let dir: string | undefined;
+  for (const arg of argv) {
+    if (arg === "-h" || arg === "--help") return { mode: "help" };
+    if (arg === "--version" || arg === "-V" || arg === "-v") return { mode: "version" };
+  }
+  for (const arg of argv) {
+    if (arg === "--local" || arg.startsWith("--local=")) {
+      if (local) return { error: "--local was given more than once." };
+      local = true;
+      if (arg.length > "--local".length) {
+        const value = arg.slice("--local=".length);
+        if (!value) return { error: "--local= needs a directory. Use --local DIR or --local=DIR." };
+        dir = value;
+      }
+      continue;
+    }
+    if (arg.startsWith("-") && arg !== "-") {
+      const guess = suggestionFor(arg);
+      return {
+        error: `Unknown option: ${arg}.${guess ? ` Did you mean ${guess}?` : ""}`,
+      };
+    }
+    if (!local) return { error: `Pass --local before a directory: gitstats --local ${arg}` };
+    if (dir !== undefined) return { error: `Unexpected argument: ${arg}` };
+    dir = arg;
+  }
+  if (local) return { mode: "local", dir: expandHome(dir ?? DEFAULT_DIR) };
+  return { mode: "remote" };
 }
 
 export const HELP = `gitstats ${VERSION}${VERSION_TAG}
@@ -67,32 +127,47 @@ A one-file dashboard of how much of your work flows through AI agents.
 Usage:
   gitstats                 sync GitHub and open the dashboard
   gitstats --local [DIR]   scan local repos and open the dashboard
-  gitstats --help
-  gitstats --version
+
+Example:
+  gitstats --local ~/work   scan the git repos under ~/work
+
+Options:
+  --local[=DIR]   scan local repos instead of GitHub, under DIR (default ~/projects)
+  -h, --help      show this help
+  -V, --version   show the version (also -v)
 
 GitHub mode reads all repositories you can access and counts commits on their
 default branches. Sign in with gh or set GITHUB_TOKEN. The first sync takes a
 few minutes. Later runs use an incremental cache and take seconds. GitHub mode
 needs plain email addresses in ~/.config/gitstats/authors.txt.
 
-Local mode scans git repos under DIR (default ~/projects, depth 3). It keeps
-the local scan behavior, including all branches and filtered line counts.
-The dashboard lands in ${DEFAULT_DASHBOARD}; the cache is kept under the OS temp directory.
+Local mode scans git repos under DIR, three levels deep, and keeps all
+branches and filtered line counts. The dashboard lands in
+${DEFAULT_DASHBOARD}; the cache is kept under the OS temp directory.
 
 A commit counts when its author email matches ~/.config/gitstats/authors.txt
-(GITSTATS_AUTHORS overrides the path). Its Co-Authored-By: <harness>
-(<model>) trailer names the harness and model. The utility reports what the
-trailers say and never guesses; a commit with no line stays Unattributed.
-GitHub mode reads from GitHub; it does
-not upload anything.
+(GITSTATS_AUTHORS overrides the path). Without that file, the address in your
+git config counts alone, and the run says so. A commit's Co-Authored-By:
+<harness> (<model>) trailer names the harness and model. The tool reports
+what the trailers say and never guesses; a commit with no trailer stays
+Unattributed. Nothing is uploaded.
 
-  -h, --help        show this help
-  -V, --version     show version`;
+Exit codes:
+  0  success: the dashboard was written
+  1  failure: nothing was written, or the data is incomplete with nothing to show
+  2  usage: the command line was not understood, or the authors file is unusable
+
+Docs and issues: https://github.com/oocoder/gitstats/issues`;
 
 export interface CliIo {
+  /** stdout: only the `wrote <path>` line, and help and version. */
   out: (text: string) => void;
+  /** A progress line, on stderr. */
   progress?: (text: string) => void;
-  liveProgress?: (text: string) => void;
+  /** A line redrawn in place on stderr, for a terminal. */
+  live?: (text: string) => void;
+  /** Finish the redrawn line, so the next line starts at column zero. */
+  liveEnd?: () => void;
   err: (text: string) => void;
   open?: (file: string) => void;
   dashboardFile?: string;
@@ -102,12 +177,25 @@ export interface CliIo {
   login?: () => Promise<string>;
   remoteCache?: string;
 }
+const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 export const stdIo: CliIo = {
   out: (text) => console.log(text),
+  progress: (text) => console.error(text),
   err: (text) => console.error(text),
-  liveProgress: (text) => Deno.stdout.writeSync(new TextEncoder().encode(`\r${text}`)),
+  // The animated line is for a person watching a terminal; a pipe or a file
+  // gets the start and finish lines only.
+  live: (text) => {
+    if (Deno.stderr.isTerminal()) Deno.stderr.writeSync(encode(`\r${text}`));
+  },
+  liveEnd: () => {
+    if (Deno.stderr.isTerminal()) Deno.stderr.writeSync(encode("\n"));
+  },
   open: (file) => {
-    new Deno.Command("open", { args: [file], stdout: "null", stderr: "null" }).outputSync();
+    // Opening a browser makes sense only for a person at a terminal.
+    if (!Deno.stdout.isTerminal()) return;
+    const result = new Deno.Command("open", { args: [file], stdout: "null", stderr: "null" })
+      .outputSync();
+    if (!result.success) throw new Error("open failed");
   },
 };
 
@@ -153,7 +241,7 @@ interface Outcome {
 export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   const parsed = parseCli(argv);
   if ("error" in parsed) {
-    io.err(`CLI_USAGE ${parsed.error}. Nothing was run. See: gitstats --help`);
+    io.err(`${parsed.error} Nothing was run. See: gitstats --help.`);
     return EXIT_USAGE;
   }
   if (parsed.mode === "help") {
@@ -164,8 +252,17 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     io.out(`gitstats ${VERSION}${VERSION_TAG}`);
     return 0;
   }
-  const progress = io.progress ?? io.out;
+  const progress = io.progress ?? io.err;
   const output = io.dashboardFile ?? DEFAULT_DASHBOARD;
+  let liveOpen = false;
+  const live = (text: string): void => {
+    io.live?.(text);
+    liveOpen = true;
+  };
+  const endLive = (): void => {
+    if (liveOpen) io.liveEnd?.();
+    liveOpen = false;
+  };
   try {
     const authors = await (io.authors ? io.authors() : resolveAuthors());
     if (authors.fallback) {
@@ -179,7 +276,8 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     const authorRe = compileAuthors(authors.lines, authors.path);
     const outcome: Outcome = parsed.mode === "local"
       ? await runLocal(parsed.dir, authorRe, progress)
-      : await runRemote(io, authorRe, authors, progress);
+      : await runRemote(io, authorRe, authors, progress, live);
+    endLive();
     const { rows, per, failed, lastError, reposSeen, chrome, receipt } = outcome;
     if (failed.length > 0) io.err(incompleteLine(failed, reposSeen, lastError));
     if (rows.length === 0 && failed.length > 0) {
@@ -204,6 +302,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     }
     io.out(`wrote ${output}`);
   } catch (error) {
+    endLive();
     if (error instanceof CliError) {
       io.err(error.message);
       return error.exitCode;
@@ -216,7 +315,10 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   }
   try {
     io.open?.(output);
-  } catch { /* Opening the generated file is best effort. */ }
+  } catch {
+    // Opening a browser is a courtesy; the file is written either way.
+    io.err("Could not open it for you. Open the file above in a browser.");
+  }
   return 0;
 }
 
@@ -225,36 +327,40 @@ async function runLocal(
   authorRe: RegExp,
   progress: (text: string) => void,
 ): Promise<Outcome> {
-  try {
-    if (!(await Deno.stat(dir)).isDirectory) throw new Error("not a directory");
-  } catch {
-    throw new CliError(
-      `no such directory: ${dir}. Pass --local DIR to scan it. See: gitstats --help`,
-      EXIT_USAGE,
-    );
-  }
   const home = Deno.env.get("HOME") ?? "";
   const absDir = resolve(dir);
   const scope = home && absDir.startsWith(`${home}/`) ? `~${absDir.slice(home.length)}` : absDir;
+  const stat = await Deno.stat(dir).catch(() => null);
+  if (stat === null) {
+    throw new CliError(`There is no directory at ${dir}. Nothing was run.`, EXIT_USAGE);
+  }
+  if (!stat.isDirectory) {
+    throw new CliError(`${dir} is not a directory. Nothing was run.`, EXIT_USAGE);
+  }
   const repos = findRepos(dir);
+  if (repos.length === 0) {
+    throw new CliError(
+      `No git repos found under ${scope} (searched 3 levels down). Nothing was written.`,
+    );
+  }
   const found = `Found ${repos.length} ${repos.length === 1 ? "repo" : "repos"} under ${scope}.`;
-  progress(repos.length ? `${found} Reading your commit history.` : found);
+  progress(`${found} Reading your commit history.`);
   const collection = collect(repos, authorRe, progress);
   return { ...collection, reposSeen: repos.length }; // no chrome: a local page
 }
 
-async function runRemote(
+export async function runRemote(
   io: CliIo,
   authorRe: RegExp,
   authors: Authors,
   progress: (text: string) => void,
+  live: (text: string) => void,
 ): Promise<Outcome> {
   progress("First sync takes a few minutes. Later syncs take seconds.");
   const emails = await authorEmails(authors);
   const token = io.fetcher ? "injected" : await (io.token ? io.token() : resolveToken());
   const fetcher = io.fetcher ?? createGitHubFetcher(token);
   const login = await (io.login ? io.login() : resolveLogin(fetcher));
-  const live = io.liveProgress ?? progress;
   const remote = await syncRemote(
     fetcher,
     io.remoteCache ?? REMOTE_CACHE,
@@ -264,7 +370,6 @@ async function runRemote(
     (checked, added) =>
       live(`Syncing from GitHub... ${checked} repos checked, ${added} new commits found.`),
   );
-  if (io.liveProgress) io.liveProgress("\n");
   return {
     ...remote,
     reposSeen: remote.repos.length,
