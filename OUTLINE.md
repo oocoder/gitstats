@@ -156,11 +156,11 @@ flowchart LR
 - v0.5.0 tagged: GitHub sync is the default, `--local [DIR]` the focused scan, attribution is
   trailer-only and deterministic. MIT licensed; public at github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
-- A dashboard design review round is approved and part built. Its first phase is shipped: every card
-  states its window, months read left to right, the legend matches the chart, the heatmap has a
-  month header and scaled tiers, no data reads a dash, and the current month is marked partial.
-  Still to come: the answer-first layout, the colour and accessibility phase, and the screenshot
-  pass. The design and its build phases are in the Pointers below.
+- The dashboard design review round is shipped in full: every card states its window, months read
+  left to right, no data reads a dash, the page leads with the 12-month AI share and its change
+  against the year before, one monthly card switches between harness and model family, the palette
+  is checked for colour-blind vision and wired in, and the page has few tab stops with a data table
+  behind every chart. The design is in the Pointers below.
 
 ## Open items
 
@@ -174,20 +174,18 @@ flowchart LR
   them is a code change beyond copy.
 - Chart window toggles (3m/6m/1yr): the charts now cap at one year, matching the Month by month
   table. Shorter spans would need a toggle control and re-anchoring the minimum-width padding.
-- Dashboard design review round: four build phases (honest, answer-first, colour-access, qa-docs)
-  from the design doc in the Pointers. The earlier review batches 2 (palette/CVD, light-theme
-  heatmap low tiers) and 3 (a11y: tab stops, aria names, tooltip scroll/Escape) are folded into its
-  third phase. Remaining from the design after its first phase: the page still opens with four equal
-  KPI numbers instead of its answer, the two column charts still repeat the same months, the heatmap
-  is still tall and multi-hued, and the definitions still take two blocks.
+- Follow-ups from the dashboard redesign, none in the approved design: per-segment values for a
+  sighted keyboard user (today only the month table and the screen-reader tables carry them); a
+  visible sign that the chart and tables scroll sideways inside their card on a phone; a visible cue
+  for GitHub mode (today only the Definitions text says it); the Top models fold is by model rank,
+  not by harness. The CLI now follows the Command Line Interface Guidelines, which changed exit
+  codes and removed the match-everyone fallback; a version bump for that is not yet made.
 
 ## Pointers
 
 - `README.md`: public install, usage, configuration, privacy, contributing.
 - `docs/plans/2026-12-25-dashboard-design-review-design.md`: the approved dashboard redesign (why,
-  goals, approaches, decisions, build plan).
-- `next.md`: the four build phases with their done-conditions and a status block; delete it when the
-  round lands.
+  goals, approaches, decisions, build plan). round lands.
 - `docs/plans/2026-12-07-remote-default-design.md`: the GitHub-sync default and its probe notes.
 - `LICENSE`: MIT.
 - `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`: the co-author convention
