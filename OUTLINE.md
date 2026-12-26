@@ -28,11 +28,18 @@ entry point.
 ## 1. Use
 
 ```sh
-gitstats                 # sync GitHub and write + open the dashboard
-gitstats --local [DIR]   # scan local repos (default ~/projects), write + open the dashboard
-gitstats --help      # usage; usage errors go to stderr, exit 2
-gitstats --version
+gitstats                     # sync GitHub and write the dashboard
+gitstats --local [DIR|=DIR]  # scan local repos (default ~/projects) and write the dashboard
+gitstats --help               # also -h, anywhere on the line; --version is also -V and -v
 ```
+
+Streams and codes: progress, warnings and errors go to stderr; stdout carries one line,
+`wrote
+<path>`. The browser opens only when stdout is a terminal. Exit 0: the page was written
+(repos that could not be read are reported on stderr, with their count and names). Exit 1: nothing
+was written (no repos under the directory, nothing readable at all, or an unexpected failure). Exit
+2: the command line or the authors file could not be used. Every failure is one plain line; a stack
+trace never reaches the user (`src/errors.ts`).
 
 Installed via `deno install -g` (see README.md) with scoped permissions. v0.5.0 (breaking) makes
 GitHub sync the default; `--local [DIR]` keeps the focused local scan. v0.4.0 removed the text
@@ -56,7 +63,9 @@ e.g. Claude (opus 5.5) <noreply@anthropic.com> · Codex (gpt-6.2 astra) <noreply
 
 The address is the vendor's, so GitHub credits the vendor's account. The commit author is you; the
 author-email regexes live in `~/.config/gitstats/authors.txt` (override with `GITSTATS_AUTHORS`),
-deliberately outside this repo.
+deliberately outside this repo. There is no built-in default: without the file, the address in
+`git config --global user.email` counts alone and the run says so on stderr; with neither the file
+nor an address, or with an unreadable `GITSTATS_AUTHORS` path, nothing runs (exit 2).
 
 ## 3. How a commit is classified
 

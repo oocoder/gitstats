@@ -1,16 +1,18 @@
 import type { CommitRow } from "./types.ts";
 import { BULK_FILE_LINES } from "./types.ts";
 import { analyzeCommit, type RawCommit } from "./commit.ts";
+import { CliError, EXIT_USAGE } from "./errors.ts";
 const LOCKFILE =
   /(^|\/)(package-lock\.json|deno\.lock|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum)$|\.min\.(js|css)$/;
 
-function gitOutput(path: string, args: string[]): string | null {
+function gitOutput(path: string, args: string[]): { out: string } | { error: string } {
   const result = new Deno.Command("git", {
     args: ["-C", path, ...args],
     stdout: "piped",
-    stderr: "null",
+    stderr: "piped",
   }).outputSync();
-  return result.success ? new TextDecoder().decode(result.stdout) : null;
+  if (result.success) return { out: new TextDecoder().decode(result.stdout) };
+  return { error: new TextDecoder().decode(result.stderr).trim().split("\n")[0] };
 }
 
 export function repoLines(
@@ -19,8 +21,9 @@ export function repoLines(
 ): Record<string, number> {
   const args = ["log", "--all", "--no-merges", "--numstat", "--format=%x1e%H"];
   if (since) args.splice(1, 0, `--since=${since}`);
-  const out = gitOutput(path, args);
-  if (out === null) return {};
+  const read = gitOutput(path, args);
+  if ("error" in read) return {};
+  const out = read.out;
   const lines: Record<string, number> = {};
   for (const rec of out.split("\x1e")) {
     const clean = rec.replace(/^\n+|\n+$/g, "");
@@ -45,16 +48,21 @@ export function repoCommits(
   authorRe: RegExp,
   since: string | undefined,
 ): CommitRow[] {
-  return repoRawCommits(path, since).map((raw) => analyzeCommit(raw, authorRe)).filter(
+  const raw = repoRawCommits(path, since);
+  if (raw === null) return [];
+  return raw.map((raw) => analyzeCommit(raw, authorRe)).filter(
     (row): row is CommitRow => row !== null,
   );
 }
 
-/** Read raw commit fields from git. Classification is handled by commit.ts. */
+/** Read raw commit fields from git, or null when the repo could not be read
+ * (then `failure` receives git's reason, when there is one). Classification is
+ * handled by commit.ts. An empty repo reads as an empty list, not a failure. */
 export function repoRawCommits(
   path: string,
   since: string | undefined,
-): RawCommit[] {
+  failure?: (reason: string) => void,
+): RawCommit[] | null {
   const args = [
     "log",
     "--all",
@@ -63,8 +71,18 @@ export function repoRawCommits(
     "--format=%H%x1f%ae%x1f%ad%x1f%B%x1e",
   ];
   if (since) args.splice(1, 0, `--since=${since}`);
-  const out = gitOutput(path, args);
-  if (out === null) return [];
+  let out: string;
+  try {
+    const read = gitOutput(path, args);
+    if ("error" in read) {
+      failure?.(read.error);
+      return null;
+    }
+    out = read.out;
+  } catch (error) {
+    failure?.(error instanceof Error ? error.message : "git could not be run");
+    return null;
+  }
   const rows: Omit<RawCommit, "lines">[] = [];
   for (const rec of out.split("\x1e")) {
     const parts = rec.replace(/^\n+|\n+$/g, "").split("\x1f");
@@ -107,39 +125,92 @@ export function findRepos(root: string): string[] {
   return found;
 }
 
-async function authorLines(
-  authorsFile: string = Deno.env.get("GITSTATS_AUTHORS") ??
-    "~/.config/gitstats/authors.txt",
-): Promise<string[]> {
-  const path = authorsFile === "~"
-    ? Deno.env.get("HOME") ?? authorsFile
-    : authorsFile.startsWith("~/")
-    ? `${Deno.env.get("HOME") ?? ""}/${authorsFile.slice(2)}`
-    : authorsFile;
+export const DEFAULT_AUTHORS_FILE = "~/.config/gitstats/authors.txt";
+
+/** Where the author patterns came from, and the path to show in messages. */
+export interface Authors {
+  /** One regular expression per line of the file, or one escaped address. */
+  lines: string[];
+  /** The authors file as named to the user (not expanded). */
+  path: string;
+  /** Set when the file gave nothing and git config user.email stood in. */
+  fallback?: { reason: "missing" | "empty"; email: string };
+}
+
+/** Expand a leading `~` or `~/` against HOME, at call time. */
+export function expandHome(path: string): string {
+  const home = Deno.env.get("HOME") ?? "";
+  if (path === "~") return home || path;
+  if (path.startsWith("~/")) return `${home}/${path.slice(2)}`;
+  return path;
+}
+
+function gitEmail(): string {
   try {
-    const lines = (await Deno.readTextFile(path)).split(/\r?\n/).filter((
-      line,
-    ) => line.trim() && !line.startsWith("#")).map((line) => line.trim());
-    if (lines.length) return lines;
-  } catch { /* Fall back to git configuration. */ }
-  const result = new Deno.Command("git", {
-    args: ["config", "user.email"],
-    stdout: "piped",
-    stderr: "null",
-  }).outputSync();
-  const email = result.success ? new TextDecoder().decode(result.stdout).trim() : "";
-  return email ? [email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")] : [".*"];
+    const result = new Deno.Command("git", {
+      args: ["config", "--global", "user.email"],
+      stdout: "piped",
+      stderr: "null",
+    }).outputSync();
+    return result.success ? new TextDecoder().decode(result.stdout).trim() : "";
+  } catch {
+    return "";
+  }
 }
 
-export async function defaultAuthorRegex(): Promise<string> {
-  return (await authorLines()).join("|");
+/** Read the authors file. A missing or empty file falls back to the git
+ * config address; an unreadable GITSTATS_AUTHORS path, or no address at all,
+ * is a usage error. Every pattern must compile on its own. */
+export async function resolveAuthors(): Promise<Authors> {
+  // An empty value is what a shell leaves for "unset" and names nothing.
+  const given = Deno.env.get("GITSTATS_AUTHORS")?.trim() || undefined;
+  const path = given ?? DEFAULT_AUTHORS_FILE;
+  let text: string | null = null;
+  try {
+    text = await Deno.readTextFile(expandHome(path));
+  } catch {
+    text = null;
+  }
+  const lines = (text ?? "").split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#"))
+    .map((line) => line.trim());
+  if (lines.length === 0) {
+    if (given !== undefined) {
+      throw new CliError(
+        `GITSTATS_AUTHORS points to ${given}, which could not be read. Nothing was run.`,
+        EXIT_USAGE,
+      );
+    }
+    const email = gitEmail();
+    if (!email) {
+      throw new CliError(
+        "I could not tell which commits are yours. Add your email to " +
+          `${DEFAULT_AUTHORS_FILE}. Nothing was run.`,
+        EXIT_USAGE,
+      );
+    }
+    return {
+      lines: [email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")],
+      path,
+      fallback: { reason: text === null ? "missing" : "empty", email },
+    };
+  }
+  for (const line of lines) {
+    try {
+      new RegExp(line, "i");
+    } catch {
+      throw new CliError(
+        `Author pattern "${line}" is not a valid regular expression. Check ${path}. Nothing was run.`,
+      );
+    }
+  }
+  return { lines, path };
 }
 
-/** Resolve authors using the same file and git-config fallback as local scans.
- * GitHub mode filters server-side by exact address, so every pattern must
- * read as one plain email once its regex decoration is stripped. */
-export async function authorEmails(): Promise<string[]> {
-  const lines = await authorLines();
+/** Turn author patterns into plain addresses for GitHub mode, which filters
+ * server-side by exact address, so every pattern must read as one plain email
+ * once its regex decoration is stripped. */
+export async function authorEmails(authors?: Authors): Promise<string[]> {
+  const { lines, path } = authors ?? await resolveAuthors();
   const emails: string[] = [];
   for (const line of lines) {
     // Anchors are decoration. Unescape escaped characters: in a literal line
@@ -151,8 +222,8 @@ export async function authorEmails(): Promise<string[]> {
       "$1",
     );
     if (/[*?|()\[\]{}^$\\]/.test(plain) || !/^[^\s@]+@[^\s@]+$/.test(plain)) {
-      throw new Error(
-        `Author pattern "${line}" is not a plain email. GitHub mode needs plain email addresses.`,
+      throw new CliError(
+        `Author pattern "${line}" is not a plain email. GitHub mode needs plain email addresses. Check ${path}.`,
       );
     }
     emails.push(plain);

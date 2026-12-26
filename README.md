@@ -29,7 +29,8 @@ vendor address credits the vendor's account (for example `claude` or `codex`) in
 
 **Which commits count.** Only commits whose author email matches one of your patterns are counted,
 so the numbers describe your work and not your teammates'. Patterns live in
-`~/.config/gitstats/authors.txt`. The same commit found in two clones is counted once, by SHA.
+`~/.config/gitstats/authors.txt`; without that file, only the address in your git config counts, and
+the run says so. The same commit found in two clones is counted once, by SHA.
 
 **Missing labels.** A commit with no trailer is Unattributed. A trailer that names an unrecognized
 harness or model is counted as Unknown. Nothing is inferred from anywhere else.
@@ -58,21 +59,43 @@ Permission flags go before the URL. `gitstats` lands in `~/.deno/bin` by default
 mean the tool can read and write files, contact `api.github.com`, run `git`, `open` and `gh`, and
 read the listed environment variables. `gh` is used for sign-in.
 
+To uninstall:
+
+```sh
+deno uninstall -g gitstats
+rm -rf "${TMPDIR:-/tmp}/gitstats"   # the dashboard and the sync cache, if you want them gone
+```
+
+Your authors file, `~/.config/gitstats/authors.txt`, is yours; the tool never writes to it.
+
 ## Usage
 
 ```sh
-gitstats               # sync GitHub and open the dashboard
-gitstats --local [DIR] # scan local repos; DIR defaults to ~/projects
-gitstats --help
-gitstats --version
+gitstats                 # sync GitHub and write the dashboard
+gitstats --local [DIR]   # scan local repos; DIR defaults to ~/projects
+gitstats --local=DIR     # the same, in one word
+gitstats --help          # also -h, anywhere on the line
+gitstats --version       # also -V and -v
 ```
 
-The default command syncs all repositories you can access through GitHub GraphQL, then writes and
-opens `$TMPDIR/gitstats/ai-contribution.html`. Sign in with `gh auth login` or set `GITHUB_TOKEN`.
-The first sync takes a few minutes. Later runs use an incremental cache in `$TMPDIR` and take
-seconds. To scan checked-out repos instead, run `gitstats --local [DIR]`. A directory without
-`--local` is a usage error. Local mode defaults to `~/projects` and scans to depth 3. Output and
-cache files are ephemeral; the OS purges tmp directories.
+The default command syncs all repositories you can access through GitHub GraphQL, then writes
+`$TMPDIR/gitstats/ai-contribution.html` and opens it in your browser. Sign in with `gh auth login`
+or set `GITHUB_TOKEN`. The first sync takes a few minutes. Later runs use an incremental cache in
+`$TMPDIR` and take seconds. To scan checked-out repos instead, run `gitstats --local [DIR]`. A
+directory without `--local` is a usage error. Local mode defaults to `~/projects` and scans to depth
+3. Output and cache files are ephemeral; the OS purges tmp directories.
+
+**Terminals and pipes.** The dashboard opens in your browser only when gitstats is run in a
+terminal. When its output is piped or redirected it writes the file and prints its path, nothing
+more. Progress, warnings and errors go to standard error; standard output carries one line,
+`wrote
+<path>`, so a script can read the path with `gitstats | cut -d' ' -f2-`.
+
+**Exit codes.** 0 means the dashboard was written. 1 means nothing was written: there were no repos
+under the directory, or some repos could not be read and nothing else could be shown, or something
+unexpected went wrong. 2 means the command line or the authors file could not be used. When some
+repos could not be read but others could, the page is written, the run exits 0, and standard error
+says how many repos are missing and to run it again.
 
 **Known data differences.** GitHub mode counts commits on default branches only; commits reachable
 only from other branches are not included. It uses aggregate GitHub line counts, so lockfiles and
@@ -120,6 +143,14 @@ the older command names. If you used any of those, pin 3.0.0.
 against the commit author email. Lines starting with `#` are comments. Set `GITSTATS_AUTHORS` to
 point at a different file. Local mode accepts regex patterns. GitHub mode needs each line to be a
 plain email address, with optional regex escaping such as `me@example\.com`.
+
+There is no built-in default for whose commits count. Without an authors file, gitstats counts the
+address in your global git config (`git config --global user.email`) alone and says so on standard
+error, so add a file as soon as you have more than one address. If `GITSTATS_AUTHORS` points to a
+file that cannot be read, or there is neither a file nor a git config address, the run stops with
+exit code 2 and says what to do. A pattern that is not a valid regular expression stops the run with
+exit code 1. When no commit matches your addresses, the dashboard is still written, with zeros, and
+the run says to check the file.
 
 ```
 # my addresses

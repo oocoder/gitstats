@@ -1,5 +1,12 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import { type Fetcher, fetchGitHubData, HISTORY_QUERY, REPOSITORIES_QUERY } from "../src/github.ts";
+import {
+  type Fetcher,
+  fetchGitHubData,
+  HISTORY_QUERY,
+  REPOSITORIES_QUERY,
+  request,
+  requestFailure,
+} from "../src/github.ts";
 
 interface RepoNode {
   id: string;
@@ -115,4 +122,48 @@ Deno.test("401 fetch failure returns a warm authentication error", async () => {
     Error,
     "sign in with gh or set GITHUB_TOKEN",
   );
+});
+
+Deno.test("requestFailure: one sentence each for sign-in, rate limit, timeout, offline, other", () => {
+  const signIn =
+    "I could not find your GitHub sign-in, so please sign in with gh or set GITHUB_TOKEN, then try again.";
+  assertEquals(requestFailure(new Error("401 unauthorized")), signIn);
+  assertEquals(
+    requestFailure(new Error("403 rate limit")),
+    "GitHub's rate limit was reached, so wait about an hour and try again.",
+  );
+  assertEquals(
+    requestFailure(new DOMException("The operation was aborted due to timeout", "TimeoutError")),
+    "GitHub did not answer within 30 seconds. Try again.",
+  );
+  assertEquals(
+    requestFailure(new TypeError("NetworkError: Failed to fetch")),
+    "Could not reach api.github.com. Check your connection and try again.",
+  );
+  assertEquals(
+    requestFailure(new Error("502 Bad Gateway")),
+    "GitHub request failed: 502 Bad Gateway",
+  );
+});
+
+Deno.test("request: GraphQL errors become a plain sentence, never raw JSON", async () => {
+  const fetcher: Fetcher = () =>
+    Promise.resolve({
+      errors: [{ message: "Something went wrong while executing your query." }, {
+        message: "other",
+      }],
+    });
+  const error = await request(fetcher, "query { viewer { login } }", {}).catch((e: Error) =>
+    e.message
+  );
+  assertEquals(
+    error,
+    "GitHub request failed: Something went wrong while executing your query. (1 more error)",
+  );
+  const data = await request(
+    () => Promise.resolve({ data: { viewer: { login: "me" } } }),
+    "query { viewer { login } }",
+    {},
+  );
+  assertEquals(data, { viewer: { login: "me" } });
 });

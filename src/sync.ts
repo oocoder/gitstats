@@ -1,6 +1,6 @@
 import { dirname } from "jsr:@std/path@^1";
 import type { RawCommit } from "./commit.ts";
-import { HISTORY_QUERY, REPOSITORIES_QUERY } from "./github.ts";
+import { HISTORY_QUERY, REPOSITORIES_QUERY, request } from "./github.ts";
 import type { Fetcher, RepoMeta } from "./github.ts";
 import type { Collection } from "./collect.ts";
 import { analyzeCommit } from "./commit.ts";
@@ -116,16 +116,6 @@ function asRaw(value: unknown): RawCommit | null {
     lines: n.additions + n.deletions,
   };
 }
-async function request(
-  fetcher: Fetcher,
-  query: string,
-  vars: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  const response = obj(await fetcher(query, vars));
-  if (response.errors !== undefined) throw new Error(JSON.stringify(response.errors));
-  return obj(response.data);
-}
-
 export async function syncRemote(
   fetcher: Fetcher,
   cachePath: string,
@@ -150,15 +140,25 @@ export async function syncRemote(
   } while (after !== null);
   const rows: CommitRow[] = [],
     per: Record<string, Summary> = {},
+    failed: string[] = [],
     receipt: SyncReceipt = { syncedAt: "", checked: 0, added: 0, cached: 0 };
+  let lastError: string | undefined;
   const addedOids = new Set<string>();
   const present = new Set(repos.map((r) => r.id));
   const seen = new Set<string>();
+  // After three repos fail in a row, stop asking: the rest that need a
+  // refresh are counted as failed without a request.
+  let consecutiveFailures = 0;
+  let halted: string | undefined;
   for (const repo of repos) {
     receipt.checked++;
     const prior = cache.repos[repo.id];
     let raw = prior?.commits ?? [];
-    if (!prior || prior.head !== repo.head || prior.branch !== repo.branch) {
+    const stale = !prior || prior.head !== repo.head || prior.branch !== repo.branch;
+    if (halted !== undefined && stale) {
+      failed.push(repo.name);
+      raw = prior?.commits ?? [];
+    } else if (stale) {
       /** One walk over email-filtered history. Stops at the first page whose
        * commits are all cached (the tail is confirmed intact) unless `full`
        * forces a complete walk, which is how rewrites are detected. `all` is
@@ -223,9 +223,15 @@ export async function syncRemote(
           commits: raw,
         };
         await save(cachePath, cache);
-      } catch (_error) {
-        receipt.shortfall = "Some repositories could not be refreshed; showing saved commits.";
+        consecutiveFailures = 0;
+      } catch (error) {
+        // Keep what an earlier sync saved for this repo, if anything; a repo
+        // never synced has nothing to show.
+        failed.push(repo.name);
+        lastError = error instanceof Error ? error.message : "GitHub request failed.";
         raw = prior?.commits ?? [];
+        consecutiveFailures++;
+        if (consecutiveFailures >= 3) halted = lastError;
       }
     }
     // Same cross-repo dedupe as the local scan: one commit, one count, even
@@ -240,9 +246,14 @@ export async function syncRemote(
     }
     onProgress?.(receipt.checked, receipt.added);
   }
+  if (failed.length) {
+    const count = `${failed.length} ${failed.length === 1 ? "repository" : "repositories"}`;
+    receipt.shortfall =
+      `${count} could not be read this time. Commits saved from an earlier sync are shown where there are any; the rest are missing.`;
+  }
   for (const id of Object.keys(cache.repos)) if (!present.has(id)) delete cache.repos[id];
   receipt.cached = Math.max(0, rows.length - receipt.added);
   await save(cachePath, cache);
   receipt.syncedAt = new Date().toISOString();
-  return { repos, rows, per, receipt };
+  return { repos, rows, per, failed, lastError, receipt };
 }
