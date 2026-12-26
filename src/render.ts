@@ -89,23 +89,43 @@ function byCountDesc(d: Record<string, number>): [string, number][] {
 
 const commits = (n: number): string => `${group(n)} commit${s(n)}`;
 
-/** The visually hidden style: one pixel, clipped, out of the tab order. A
- * hidden data table mirrors a chart for readers that cannot see it. */
+/** The visually hidden style: one pixel, clipped, out of the tab order. */
 const VH =
   "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
 
-/** A visually hidden data table for one chart: a caption, column and row
- * headers, one body row per line of data. Not focusable; reached through
- * `aria-details` on the chart it mirrors. */
-function hiddenTable(
+/** A chart's data table, inside a native disclosure in its card (see
+ * `dataTables`). Closed, the table keeps the visually hidden style and
+ * stays in the accessibility tree, and a reader reaches it through
+ * `aria-details` on the chart it mirrors; a closed `<details>` keeps its
+ * content in the tree, so nothing here uses `display:none` or the `hidden`
+ * attribute. Open, the page's style shows it as an ordinary table. The
+ * summary is the one control a sighted keyboard user needs to read every
+ * chart value; its name says which chart the table holds, since one card
+ * can carry more than one. */
+function dataTable(
   id: string,
   caption: string,
+  name: string,
   head: readonly string[],
   rows: readonly string[],
+  view = "",
 ): string {
-  return `<div class="vh"><table id="${id}"><caption>${esc(caption)}</caption><thead><tr>${
+  const label = esc(`Data table for ${name}`);
+  return `<details class="data"${
+    view ? ` data-view="${view}"` : ""
+  }><summary aria-label="${label}" title="${label}">Data table</summary><div class="vh"><table id="${id}"><caption>${
+    esc(caption)
+  }</caption><thead><tr>${
     head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")
-  }</tr></thead><tbody>${rows.map((r) => `<tr>${r}</tr>`).join("")}</tbody></table></div>`;
+  }</tr></thead><tbody>${
+    rows.map((r) => `<tr>${r}</tr>`).join("")
+  }</tbody></table></div></details>`;
+}
+
+/** A card's data table disclosures in one row: right-aligned on one line
+ * while closed; an open table takes the whole row under them. */
+function dataTables(tables: readonly string[]): string {
+  return `<div class="drow">${tables.join("")}</div>`;
 }
 const thRow = (label: string): string => `<th scope="row">${esc(label)}</th>`;
 
@@ -170,11 +190,12 @@ function rankedRows(rows: RankRow[], cls: string): string {
 }
 
 /** A ranked card's chart: the rows inside one image role named for the
- * card and its window, linked to a hidden table carrying every count and
+ * card and its window, linked to a data table carrying every count and
  * share the rows show or hover. */
 function rankedChart(
   rows: RankRow[],
   cls: string,
+  name: string,
   label: string,
   id: string,
   noun: string,
@@ -182,12 +203,15 @@ function rankedChart(
   return `<div class="rank" role="img" aria-label="${esc(label)}" aria-details="${id}">${
     rankedRows(rows, cls)
   }</div>${
-    hiddenTable(
-      id,
-      label,
-      [noun, "Commits", "Share"],
-      rows.map((r) => `${thRow(r.name)}<td>${group(r.count)}</td><td>${esc(r.share)}</td>`),
-    )
+    dataTables([
+      dataTable(
+        id,
+        label,
+        name,
+        [noun, "Commits", "Share"],
+        rows.map((r) => `${thRow(r.name)}<td>${group(r.count)}</td><td>${esc(r.share)}</td>`),
+      ),
+    ])
   }`;
 }
 
@@ -776,9 +800,10 @@ function commitsCard(
     order: string[],
     countOf: (k: string, n: string) => number,
   ): string =>
-    hiddenTable(
+    dataTable(
       id,
       `Commits per month by ${view}, ${range}`,
+      `Commits per month by ${view}`,
       ["Month", "Commits", "AI-assisted", ...order],
       keys.map((k, i) =>
         `${thRow(`${monthLabel(k)}${k === partial ? " (so far)" : ""}`)}<td>${
@@ -787,6 +812,7 @@ function commitsCard(
           order.map((n) => `<td>${group(countOf(k, n))}</td>`).join("")
         }`
       ),
+      view === "harness" ? "h" : "f",
     );
   return `<div class="card full hchart wcv"><div class="hh">${
     widgetHead(heading, "commits-by-month")
@@ -804,15 +830,18 @@ ${legendRow("lg-h", hOrder, hTots)}${legendRow("lg-f", fOrder, fTots)}
     esc(`Commits per harness per month, ${range}`)
   }" aria-details="tbl-heat"><div class="hhead">Commits per harness per month</div>${monthsRow}${rows}
 <div class="hless">Less <span class="hc b0"></span><span class="hc b1"></span><span class="hc b2"></span><span class="hc b3"></span><span class="hc b4"></span> More</div></div></div></div>
-${colTable("tbl-cols-h", "harness", hOrder, cnt)}${
-    colTable("tbl-cols-f", "model family", fOrder, famCnt)
-  }${
-    hiddenTable(
-      "tbl-heat",
-      `Commits per harness per month, ${range}`,
-      ["Harness", ...keys.map(monthLabel)],
-      hOrder.map((h) => `${thRow(h)}${keys.map((k) => `<td>${group(cnt(k, h))}</td>`).join("")}`),
-    )
+${
+    dataTables([
+      colTable("tbl-cols-h", "harness", hOrder, cnt),
+      colTable("tbl-cols-f", "model family", fOrder, famCnt),
+      dataTable(
+        "tbl-heat",
+        `Commits per harness per month, ${range}`,
+        "Commits per harness per month",
+        ["Harness", ...keys.map(monthLabel)],
+        hOrder.map((h) => `${thRow(h)}${keys.map((k) => `<td>${group(cnt(k, h))}</td>`).join("")}`),
+      ),
+    ])
   }</div>
 <div id="htip" popover="manual" role="tooltip"></div></div>
 <script>(()=>{const t=document.getElementById("htip");if(!t)return;const s=e=>e.target.closest&&e.target.closest("[data-t]");
@@ -847,7 +876,9 @@ b.addEventListener("click",()=>{let c;try{c=draw()}catch{say(NO);return}const pn
 title and footer, then copies or downloads it. Paints only backgrounds, borders,
 radii, clipping, opacity, text and the Unknown hatch. Last, it marks each
 scroll wrapper (`.mfade`) with whether more content sits to the right, so
-the right-edge fade shows only then and hides once scrolled to the end. */
+the right-edge fade shows only then and hides once scrolled to the end. The
+data table disclosures (`.data` in their `.drow`) are left out, open or
+closed. */
 const WIDGET_SCRIPT = String
   .raw`(()=>{const d=document,m=d.getElementById("wmsg"),bs=d.querySelectorAll(".wbtn");if(!m||!bs.length)return;
 const traceCard=(cardEl,opts)=>{const S=2,kids=[...cardEl.children].filter(e=>e.nodeType===1&&!e.matches(opts.skip));if(!kids.length)throw new Error("empty");let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;kids.forEach(e=>{const r=e.getBoundingClientRect();x0=Math.min(x0,r.left);y0=Math.min(y0,r.top);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)});if(!isFinite(x0))throw new Error("empty");const cr={left:x0,top:y0,width:x1-x0,height:y1-y0},cv=d.createElement("canvas");cv.width=Math.round(cr.width*S);cv.height=Math.round(cr.height*S);
@@ -899,7 +930,7 @@ return cv};
 let tm;const say=(btn,t)=>{m.style.left="0px";m.textContent=t;const r=btn.getBoundingClientRect();m.style.left=Math.max(4,r.right-m.offsetWidth)+scrollX+"px";m.style.top=r.bottom+6+scrollY+"px";clearTimeout(tm);tm=setTimeout(()=>{m.textContent=""},6000)};
 const OK="Chart image copied. Paste it anywhere.",NO="Could not copy or download. Try again, or take a screenshot.";
 const dl=(blob,name)=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download=name;d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
-const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note,details,.vh"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
+const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note,details,.vh,.data,.drow"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
 const hs=card.querySelector("#hshare"),vf=card.querySelector("#v-family"),HA=CSS.supports("selector(:has(*))"),suf=vf?((HA&&vf.checked)?" · by model family":" · by harness")+((HA&&hs&&hs.checked)?" · share of month":""):"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
 g.fillStyle=tok("--card");g.beginPath();g.roundRect(0,0,fw,fh,12);g.fill();
 const fam=hc.fontFamily,fs=30,ls=q(hc.letterSpacing)*(fs/(q(hc.fontSize)||13));let head=(b.dataset.head||"").trim();if(hc.textTransform==="uppercase")head=head.toUpperCase();const cw=fw-m*2;
@@ -1113,6 +1144,17 @@ ${FAMILY_RULES}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}@media (max-width:759px){.mwrap td.sc,.mwrap th.sc{display:none}}
 .vh{${VH}}
+/* A chart's data table sits in a native disclosure under its chart. Closed, the table keeps the visually hidden style above and stays in the accessibility tree.
+Open, it shows as an ordinary table that scrolls sideways inside the card on a phone. The summary is a real, visible control of at least 24 px;
+only the disclosure of the view on show appears in the monthly card. The summary keeps the browser's own disclosure marker: some screen
+readers announce the open or closed state from it. */
+.drow{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 8px;margin-top:8px}
+.drow>.data{min-width:0}.drow>.data[open]{flex:1 1 100%}
+.data>summary{width:fit-content;margin:0 0 0 auto;padding:4px 10px;min-height:24px;font-size:12px;line-height:1.2;color:var(--mute);background:var(--card);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.data>summary:hover{color:var(--ink);border-color:var(--mute)}.data>summary:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.data[open]>.vh{position:static;width:auto;height:auto;max-width:100%;margin-top:8px;overflow:auto;clip-path:none;white-space:normal}
+.data[open] table{min-width:520px}
+.hchart:has(#v-family:checked) .data[data-view=h],.hchart:has(#v-harness:checked) .data[data-view=f]{display:none}
 .tw{overflow-x:auto;max-width:100%}.tw table{min-width:640px}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:8px 0}.note p:last-child{margin:0}.note summary{cursor:pointer;color:var(--ink)}
 ${harnessColourRules(palette)}
 .hs{background:var(--hc,var(--h-${OTHER_KEY}))}
@@ -1207,6 +1249,7 @@ ${commitsCard(total, palette, keys, partialKey, winRange)}
         rankedChart(
           byHarness,
           "bar",
+          "By harness (AI commits)",
           `By harness (AI commits), all time ${life}`,
           "tbl-by-harness",
           "Harness",
@@ -1216,6 +1259,7 @@ ${commitsCard(total, palette, keys, partialKey, winRange)}
         rankedChart(
           topModels,
           "bar2",
+          "Top models (AI commits)",
           `Top models (AI commits), all time ${life}`,
           "tbl-top-models",
           "Model",

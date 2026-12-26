@@ -985,7 +985,10 @@ Deno.test("one closed Definitions block; no note under the month table", () => {
   assertStringIncludes(html, '<details class="note"><summary>Definitions</summary>');
   assert(!/<details class="note"[^>]*\bopen/.test(html));
   assert(!html.includes('<div class="note"'));
-  const defs = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+  const defs = html.slice(
+    html.indexOf('<details class="note">'),
+    html.indexOf("</details>", html.indexOf('<details class="note">')),
+  );
   assertEquals(defs.split("<p>").length - 1, 3);
   assertStringIncludes(
     defs,
@@ -1002,7 +1005,7 @@ Deno.test("one closed Definitions block; no note under the month table", () => {
   assertEquals(html.split("What the columns are").length - 1, 0);
   assertEquals(html.split("The utility reports what commit trailers say").length - 1, 0);
   // It closes the page, after the last card.
-  assert(html.indexOf("</details>") > html.indexOf("wt-by-repo"));
+  assert(html.lastIndexOf("</details>") > html.indexOf("wt-by-repo"));
 });
 
 Deno.test("share data blob escapes less-than in harness names", () => {
@@ -1141,7 +1144,7 @@ Deno.test("widget buttons: hidden, labelled, pinned to the row's far right", () 
     html,
     '<div class="card full wcv"><div class="hh"><h2 aria-labelledby="wt-month-by-month"><span id="wt-month-by-month">Month by month</span></h2>',
   );
-  assert(widgetScript.includes('skip:".hh,h2,.wbtn,.note,details,.vh"'));
+  assert(widgetScript.includes('skip:".hh,h2,.wbtn,.note,details,.vh,.data,.drow"'));
   // Revealed from the heading row only, never on plot hover.
   assertStringIncludes(
     style,
@@ -1164,7 +1167,7 @@ Deno.test("tracer script: layout walk, exclusions, strings and copy pipeline", (
       "const S=2",
       "x.scale(S,S)",
       'el.matches(".wbtn,.tgl,#htip")',
-      'traceCard(card,{skip:".hh,h2,.wbtn,.note,details,.vh"})',
+      'traceCard(card,{skip:".hh,h2,.wbtn,.note,details,.vh,.data,.drow"})',
       '" · share of month"',
       'g.fillText("GITSTATS",m,fy)',
       "drawImage(t,m,tB,tw,th)",
@@ -1382,7 +1385,7 @@ Deno.test("tab stops: segments, legend entries, heatmap cells and table cells ar
   }
 });
 
-Deno.test("each chart links to a visually hidden data table with a caption and scoped headers", () => {
+Deno.test("each chart links to a data table with a caption and scoped headers", () => {
   assertStringIncludes(
     style,
     ".vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
@@ -1395,15 +1398,17 @@ Deno.test("each chart links to a visually hidden data table with a caption and s
     "tbl-by-harness",
     "tbl-top-models",
   ]);
-  const tables = html.match(/<div class="vh"><table\b[\s\S]*?<\/table><\/div>/g) ?? [];
+  const tables = html.match(
+    /<details class="data"(?: data-view="[hf]")?><summary aria-label="[^"]+" title="[^"]+">Data table<\/summary><div class="vh"><table id="[a-z-]+">[\s\S]*?<\/table><\/div><\/details>/g,
+  ) ?? [];
   assertEquals(tables.length, linked.length);
   for (const t of tables) {
     const id = t.match(/<table id="([a-z-]+)"/)?.[1];
     assert(linked.includes(id ?? ""), t.slice(0, 60));
     // A caption, column headers in the head, row headers opening each row,
-    // and the hidden style; never describedby, never focusable.
+    // never describedby, never focusable.
     assert(
-      /^<div class="vh"><table id="[a-z-]+"><caption>[^<]+<\/caption><thead><tr>(<th scope="col">[^<]*<\/th>)+<\/tr><\/thead>/
+      /<div class="vh"><table id="[a-z-]+"><caption>[^<]+<\/caption><thead><tr>(<th scope="col">[^<]*<\/th>)+<\/tr><\/thead>/
         .test(t),
       t.slice(0, 120),
     );
@@ -1434,6 +1439,82 @@ Deno.test("each chart links to a visually hidden data table with a caption and s
     '<div class="rank" role="img" aria-label="By harness (AI commits), all time Dec 2026" aria-details="tbl-by-harness">',
   );
   assert(!html.includes("aria-describedby"));
+});
+
+Deno.test("every data table opens from a visible, named summary in its own card", () => {
+  // One disclosure per chart, each opened by a real summary whose name says
+  // which chart's values it holds. The visible text is the same everywhere.
+  const names: Record<string, string> = {
+    "tbl-cols-h": "Commits per month by harness",
+    "tbl-cols-f": "Commits per month by model family",
+    "tbl-heat": "Commits per harness per month",
+    "tbl-by-harness": "By harness (AI commits)",
+    "tbl-top-models": "Top models (AI commits)",
+  };
+  const views: Record<string, string> = { "tbl-cols-h": "h", "tbl-cols-f": "f" };
+  const blocks = html.match(
+    /<details class="data"(?: data-view="[hf]")?><summary aria-label="[^"]+" title="[^"]+">Data table<\/summary><div class="vh"><table id="[a-z-]+">/g,
+  ) ?? [];
+  assertEquals(blocks.length, Object.keys(names).length);
+  for (const b of blocks) {
+    const id = b.match(/table id="([a-z-]+)"/)![1];
+    const label = b.match(/aria-label="([^"]+)"/)![1];
+    assertEquals(label, `Data table for ${names[id]}`, id);
+    // The tooltip says the same, for a sighted user who hovers it.
+    assertEquals(b.match(/title="([^"]+)"/)![1], label);
+    // Both column tables are there; the view on show says which is drawn.
+    assertEquals(b.match(/ data-view="([hf])"/)?.[1] ?? null, views[id] ?? null, id);
+    // The disclosure sits in the same card, after the chart it mirrors.
+    const card = html.slice(html.lastIndexOf('<div class="card', html.indexOf(b)), html.indexOf(b));
+    assertStringIncludes(card, `aria-details="${id}"`);
+  }
+  // Closed by default, and never shut with an attribute or an inline style.
+  assertEquals(html.match(/<details class="data"[^>]*\bopen\b/g), null);
+  for (const d of html.match(/<details class="data"[\s\S]*?<\/details>/g) ?? []) {
+    assert(!/\bhidden\b|display:\s*none/.test(d), d.slice(0, 80));
+  }
+  // Closed: the clip style stays. Open: an ordinary table, free to scroll
+  // sideways inside the card. The one rule that hides a disclosure hides the
+  // column table whose view is off, exactly as it hides that view's chart.
+  assertStringIncludes(
+    style,
+    ".data[open]>.vh{position:static;width:auto;height:auto;max-width:100%;margin-top:8px;overflow:auto;clip-path:none;white-space:normal}",
+  );
+  assertStringIncludes(style, ".data[open] table{min-width:520px}");
+  const hiding = style.match(/[^{}]+\{[^{}]*display:none[^{}]*\}/g) ?? [];
+  assertEquals(
+    hiding.filter((r) => /\.data|\.vh|details/.test(r)).map((r) => r.split("{")[0].trim()),
+    [
+      ".hchart:has(#v-family:checked) .data[data-view=h],.hchart:has(#v-harness:checked) .data[data-view=f]",
+    ],
+  );
+  // The summary is a visible control of at least 24 px, right-aligned in a
+  // row that keeps an open table inside the card, and shows a focus ring.
+  const summaryRule = style.match(/\.data>summary\{[^}]*\}/)![0];
+  assertStringIncludes(
+    summaryRule,
+    ".data>summary{width:fit-content;margin:0 0 0 auto;padding:4px 10px;min-height:24px;",
+  );
+  // The browser's own disclosure marker stays: it announces the state.
+  assert(!/display:|list-style/.test(summaryRule));
+  for (
+    const rule of style.match(/[^{}]+\{[^{}]*list-style:none[^{}]*\}/g) ?? []
+  ) {
+    assert(!/summary/.test(rule.split("{")[0]), rule);
+  }
+  assertStringIncludes(
+    style,
+    ".data>summary:focus-visible{outline:2px solid var(--ink);outline-offset:1px}",
+  );
+  assertStringIncludes(style, ".drow{display:flex;flex-wrap:wrap;justify-content:flex-end;");
+  assertStringIncludes(style, ".drow>.data{min-width:0}");
+  // Each chart card holds one row of disclosures; nothing else does.
+  assertEquals(html.split('<div class="drow">').length - 1, 3);
+  // The copy-image export leaves the disclosures out, open or closed.
+  assertStringIncludes(
+    widgetScript,
+    'traceCard(card,{skip:".hh,h2,.wbtn,.note,details,.vh,.data,.drow"})',
+  );
 });
 
 Deno.test("every hovered chart value is in its hidden table", () => {
