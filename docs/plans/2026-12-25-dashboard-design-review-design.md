@@ -1,12 +1,12 @@
 # Dashboard design review: the answer leads, and every number names its window
 
-Date: 2026-12-25 Status: awaiting owner approval Reviews that shaped it: the dashboard-design
-skill's critique rules (read from a throwaway clone, not installed), a source review of `render.ts`
-against a fixed fixture, a screenshot review of that fixture's page at 1440, ultrawide, phone width
-and in dark mode, a builder check by a fresh reader, and an independent design opinion from Muse.
-The screenshot pass had two limits: headless Chrome rendered the phone shot at about 500 px, cropped
-to 375, and the light and dark files came out swapped. Both themes and a narrow layout were still
-seen; the build's QA pass redoes them properly.
+Date: 2026-12-25 Status: approved by the owner 2026-12-25; not yet built. Reviews that shaped it:
+the dashboard-design skill's critique rules (read from a throwaway clone, not installed), a source
+review of `render.ts` against a fixed fixture, a screenshot review of that fixture's page at 1440,
+ultrawide, phone width and in dark mode, a builder check by a fresh reader, and an independent
+design opinion from Muse. The screenshot pass had two limits: headless Chrome rendered the phone
+shot at about 500 px, cropped to 375, and the light and dark files came out swapped. Both themes and
+a narrow layout were still seen; the build's QA pass redoes them properly.
 
 ## Intent and why
 

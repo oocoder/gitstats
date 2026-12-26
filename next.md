@@ -1,9 +1,24 @@
 # next.md: dashboard design review
 
-Design: `docs/plans/2026-12-25-dashboard-design-review-design.md` (awaiting owner approval; nothing
-is built before it). Phases run in order; every phase touches `src/render.ts` and
-`tests/render_test.ts`, so each phase is one writer in its own worktree. The gate is
-`deno task gate`.
+## Status (checkpoint 2026-12-25)
+
+- Design approved by the owner; committed on `main`. Phase 1 (`honest`) is active and NOT started:
+  three workers (Codex, pi on GLM, pi on DeepSeek) each stopped after reading, with no edits.
+  `.work/honest` on branch `feat/answer-first-honest` is clean at `main` and waits for a builder. If
+  delegation fails again, the orchestrator builds phase 1 directly.
+- Nothing of the dashboard has changed. `main` passes `deno task gate`.
+- Phases 2 to 4 are held until phase 1 is merged and pushed.
+- WisBot (an outside coding agent reached through pi's `agents` MCP server) is connected on the free
+  daily allowance. It is not yet used: importing the repo needs the owner to connect GitHub to
+  WisBot first. Planned role, in order: design review without edits, then one phase as a branch that
+  returns as a pull request on WisBot's private copy of the repo, then screenshot checks in phase 4.
+  Every change it makes passes the gate locally before it is merged.
+
+## Resume here
+
+1. Build phase 1 below (worktree `.work/honest`, branch `feat/answer-first-honest`).
+2. Gate green, update OUTLINE.md section 4, commit the touched files, merge to `main`, push.
+3. Mark the phase done in the swarm plan and continue with phase 2.
 
 ## 1. honest
 

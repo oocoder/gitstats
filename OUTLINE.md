@@ -137,6 +137,9 @@ flowchart LR
 - v0.5.0 tagged: GitHub sync is the default, `--local [DIR]` the focused scan, attribution is
   trailer-only and deterministic. MIT licensed; public at github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
+- A dashboard design review round is approved and not yet built: the page will lead with its answer,
+  every card will name its window, and months will read left to right. Nothing on the page has
+  changed yet; the design and its four build phases are in the Pointers below.
 
 ## Open items
 
@@ -150,13 +153,21 @@ flowchart LR
   them is a code change beyond copy.
 - Chart window toggles (3m/6m/1yr): the charts now cap at one year, matching the Month by month
   table. Shorter spans would need a toggle control and re-anchoring the minimum-width padding.
-- Design-review batch 2 (palette/CVD, light-theme heatmap low tiers) and batch 3 (a11y: tab stops,
-  aria names, tooltip scroll/Escape) remain open from the review round; the header copy button is
-  the page's first tab stop now.
+- Dashboard design review round: four build phases (honest, answer-first, colour-access, qa-docs)
+  from the design doc in the Pointers. The earlier review batches 2 (palette/CVD, light-theme
+  heatmap low tiers) and 3 (a11y: tab stops, aria names, tooltip scroll/Escape) are folded into its
+  third phase. Until that lands, the page keeps its known gaps: months run newest first on the left,
+  no card states its window, the lines KPI prints the all-lines total, and the harness legend shows
+  all-time counts under a 12-month chart.
 
 ## Pointers
 
 - `README.md`: public install, usage, configuration, privacy, contributing.
+- `docs/plans/2026-12-25-dashboard-design-review-design.md`: the approved dashboard redesign (why,
+  goals, approaches, decisions, build plan).
+- `next.md`: the four build phases with their done-conditions and a status block; delete it when the
+  round lands.
+- `docs/plans/2026-12-07-remote-default-design.md`: the GitHub-sync default and its probe notes.
 - `LICENSE`: MIT.
 - `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`: the co-author convention
   this tool measures.
