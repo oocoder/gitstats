@@ -77,21 +77,28 @@ line counts.
 
 ## 4. Dashboard and known gaps
 
-KPIs; commits per month by model family; **harness usage per month** (stacked columns by harness
-with a counts/share toggle, hover-isolate legend, keyboard tooltips, and a compact harness x month
-heatmap); a month-by-month table; family share by commits vs lines; by harness; top models; by repo.
-Hover the header: a small copy button appears and puts a summary image on the clipboard (offscreen
-canvas, download fallback, self-clearing status bubble; invisible, and out of the tab order, until
-the page's script runs). Every widget card (five charts plus the Month by month and By repo tables)
-carries the same button pinned to the right end of its heading row: it traces the card's live
-contents, frames the crop with a fresh title and a slim gitstats footer showing the months covered,
-and copies that as an image. The monthly charts span one year, the same window the Month by month
-table shows. The table exports skip the column note under Month by month.
+Top to bottom: a **lead card** with the AI-assisted share of commits over the latest 12 months, its
+change against the 12 months before, and the all-time share; a **strip** of three all-time tiles
+(commits and repos, AI share of lines changed, top harness); **Commits per month**, one card with a
+CSS-only switch between stacked columns by harness and by model family, windowed legends, month
+totals above the columns, and a compact harness x month heatmap on the same month grid; ranked cards
+(by harness, top models) whose bars scale to the leader and fold entries beyond five into a grey
+Other row, Unattributed kept as its own neutral row; a Month by month table covering exactly the
+chart window; By repo. Zero commits anywhere reads a dash. The page opens on the 12-month window;
+the lead figure comes from the windowed month detail, never the all-time rate. Hover the header: a
+small copy button appears and puts a summary image on the clipboard (offscreen canvas, download
+fallback, self-clearing status bubble; invisible, and out of the tab order, until the page's script
+runs). Every widget card carries the same button pinned to the right end of its heading row: it
+traces the card's live contents, frames the crop with a fresh title and a slim gitstats footer
+showing the months covered, and copies that as an image. One closed Definitions block holds the
+three notes. The layout is a 12-column grid: side by side cards from 760 px, a capped content width
+on ultrawide screens, one column at phone width.
 
 Gaps: DSF resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their own
 settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent was
-involved, not that it wrote every line; the image-copy buttons are hover-only (header and chart
-cards), so touch devices don't get them.
+involved, not that it wrote every line; hover-only content (chart tooltips, image-copy buttons) is
+not yet reachable on touch and keyboard, and the tab order counts every table cell; both are the
+next phase (palette module `src/palette.ts` with `tests/palette_test.ts` is in, not yet wired in).
 
 ## 5. Developer map
 
