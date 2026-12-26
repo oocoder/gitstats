@@ -14,6 +14,33 @@
   returns as a pull request on WisBot's private copy of the repo, then screenshot checks in phase 4.
   Every change it makes passes the gate locally before it is merged.
 
+## Swarm (pi-letsgo) state
+
+Plan as declared in the swarm, with its state at the checkpoint:
+
+| Phase         | State                                  | Done when                                                              |
+| ------------- | -------------------------------------- | ---------------------------------------------------------------------- |
+| honest        | active, no builder has edited anything | Phase 1 merged and pushed, gate green                                  |
+| answer-first  | held                                   | Phase 2 merged and pushed, gate green with the known-totals test       |
+| colour-access | held                                   | Phase 3 merged and pushed, palette test green                          |
+| qa-docs       | held                                   | Screenshot review clean, README and OUTLINE updated, this file removed |
+
+Tasks so far (reports live in the session's temp folder, which the OS purges):
+
+| Task                         | Worker               | Phase  | Result                                                 |
+| ---------------------------- | -------------------- | ------ | ------------------------------------------------------ |
+| 1-critique-current-dashboard | claude               | none   | Source review of the current page; informed the design |
+| 2-visual-critique            | claude               | none   | Screenshot review; confirmed the source findings       |
+| 3-builder-check              | pi (glm-5.3-flash)   | none   | Six questions, answered in the design doc              |
+| 4-wisbot-api-research        | gask                 | honest | Found WisBot's MCP route, verified in WisBot's docs    |
+| 5-muse-design-opinion        | muse                 | honest | Headline window swapped into the design                |
+| 6-phase-1-honest             | codex (gpt-6-luna)   | honest | Read the files, no edits                               |
+| 7-phase-1-honest-pi          | pi (glm-5.3-flash)   | honest | Failed: provider error, no answer                      |
+| 8-phase-1-honest-3           | pi (deepseek-v4-pro) | honest | Read the files, no edits                               |
+
+Reported spend: $1.01, all on the two claude reviews. A new session must declare the plan again with
+`swarm_plan` before dispatching phase tasks.
+
 ## Resume here
 
 1. Build phase 1 below (worktree `.work/honest`, branch `feat/answer-first-honest`).
