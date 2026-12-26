@@ -99,7 +99,7 @@ settings; code pasted from a chat window counts as Unattributed; "AI-assisted" m
 involved, not that it wrote every line; the image-copy buttons are hover-revealed, so touch devices
 don't get them; chart tooltips answer focus as well as hover, but they hide on neither scroll nor
 Escape, and the tab order still counts every column segment and heatmap cell; both are the next
-phase (palette module `src/palette.ts` with `tests/palette_test.ts` is in, not yet wired in).
+phase (the palette module `src/palette.ts`, checked by `tests/palette_test.ts`, is wired in).
 
 ## 5. Developer map
 

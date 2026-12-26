@@ -94,8 +94,9 @@ The dashboard shows:
 - A model family share card, all time, comparing commits with lines changed.
 - A repo table.
 - A fixed colour per harness name, kept from run to run, with grey for the shared Other row, a hatch
-  for Unknown and a neutral colour for Unattributed. Light and dark themes follow your system
-  setting, and the layout adapts to desktop, wide and phone screens.
+  for Unknown and a neutral colour for Unattributed. The colour set is checked so that neighbouring
+  colours stay apart for the three common kinds of colour-blind vision, in both themes. Light and
+  dark themes follow your system setting, and the layout adapts to desktop, wide and phone screens.
 - One closed Definitions block at the foot of the page.
 - A hover-only copy button in the header: it puts a summary card image on your clipboard, or
   downloads it where the clipboard is out of reach, ready to paste into a chat.
