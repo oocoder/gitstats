@@ -238,6 +238,7 @@ Deno.test("one monthly card with a CSS-only view switch", () => {
   // The copied image names the view it was taken in.
   assertStringIncludes(widgetScript, '" · by model family":" · by harness"');
   assertStringIncludes(widgetScript, '" · share of month"');
+  assertStringIncludes(widgetScript, 'CSS.supports("selector(:has(*))")');
   // Totals sit above the bars and drop out when a column is too narrow.
   assertStringIncludes(style, "@container (max-width:42px){.htot{display:none}}");
 });
@@ -278,7 +279,7 @@ Deno.test("chart window is capped at 12 columns", () => {
 });
 
 Deno.test("month chart pct uses month_detail, not the by_month family sum", () => {
-  // Real pipeline shape: by_month carries only AI family counts, never an
+  // Real pipeline shape: by_month carries only AI family counts, not an
   // Unattributed key. Regression: sum(by_month) == ai would show "100%" always.
   const realistic: Totals = {
     ...total,
@@ -995,7 +996,7 @@ Deno.test("layout: one shared grid, wide screens in columns, phones in one colum
   assertStringIncludes(style, "main>*{grid-column:1/-1;min-width:0}");
   // Two cards side by side from 760 px; the tiles stack up to 760 px.
   assertStringIncludes(style, "@media (min-width:760px){.half{grid-column:span 6}}");
-  assertStringIncludes(style, "@media (max-width:760px){.tiles{grid-template-columns:1fr}");
+  assertStringIncludes(style, "@media (max-width:759px){.tiles{grid-template-columns:1fr}");
   // Wide screens: the content is capped, the lead takes a narrower column,
   // the month table and the family table share a row, no card stretches.
   assertStringIncludes(

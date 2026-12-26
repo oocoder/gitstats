@@ -117,12 +117,12 @@ function rankRows(
 /** Ranked rows: name, a track scaled to the card's largest value (the top
  * row fills it) and the count. The share is in the row's tooltip. */
 function rankedRows(rows: RankRow[], cls: string): string {
-  const top = Math.max(1, ...rows.map((r) => r.count));
+  const top = Math.max(1, ...rows.filter((r) => r.key !== "unattr").map((r) => r.count));
   return rows.map((r) =>
     `<div class="brow" data-h="${r.key}" title="${esc(r.tip)}">` +
     `<span class="blabel">${esc(r.name)}</span>` +
     `<span class="btrack"><span class="${cls}" style="width:${
-      fixed(100 * r.count / top, 1)
+      fixed(Math.min(100, 100 * r.count / top), 1)
     }%"></span></span>` +
     `<span class="bval">${group(r.count)}</span></div>`
   ).join("");
@@ -789,7 +789,7 @@ let tm;const say=(btn,t)=>{m.style.left="0px";m.textContent=t;const r=btn.getBou
 const OK="Chart image copied. Paste it anywhere.",NO="Could not copy or download. Try again, or take a screenshot.";
 const dl=(blob,name)=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download=name;d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
 const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note,details"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
-const hs=card.querySelector("#hshare"),vf=card.querySelector("#v-family"),suf=vf?(vf.checked?" · by model family":" · by harness")+(hs&&hs.checked?" · share of month":""):"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
+const hs=card.querySelector("#hshare"),vf=card.querySelector("#v-family"),HA=CSS.supports("selector(:has(*))"),suf=vf?((HA&&vf.checked)?" · by model family":" · by harness")+((HA&&hs&&hs.checked)?" · share of month":""):"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
 g.fillStyle=tok("--card");g.beginPath();g.roundRect(0,0,fw,fh,12);g.fill();
 const fam=hc.fontFamily,fs=30,ls=q(hc.letterSpacing)*(fs/(q(hc.fontSize)||13));let head=(b.dataset.head||"").trim();if(hc.textTransform==="uppercase")head=head.toUpperCase();const cw=fw-m*2;
 g.letterSpacing=ls+"px";g.font="700 "+fs+"px "+fam;const w1=g.measureText(head).width;g.letterSpacing="0px";g.font="500 15px "+fam;const w2=suf?g.measureText(suf).width+8:0;
@@ -878,9 +878,11 @@ export function renderHtml(
       fc["Unattributed"] = r.commits - r.ai_commits;
       const top = Object.keys(r.by_harness)[0] ?? "–";
       // A long name truncates; its title carries it in full.
-      return `<tr><td><span class="rn" title="${esc(name)}">${esc(name)}</span></td><td class="n">${
-        group(r.commits)
-      }</td><td class="n">${fixed(r.ai_pct, 0)}%</td>` +
+      return `<tr><td><span class="rn"${name.length > 30 ? ' tabindex="0"' : ""} title="${
+        esc(name)
+      }">${esc(name)}</span></td><td class="n">${group(r.commits)}</td><td class="n">${
+        fixed(r.ai_pct, 0)
+      }%</td>` +
         `<td class="n">${fixed(r.ai_lines_pct, 0)}%</td><td>${esc(top)}</td><td class="sc">${
           stack(fc, r.commits)
         }</td></tr>`;
@@ -974,7 +976,7 @@ main>*{grid-column:1/-1;min-width:0}h1{font-size:24px;margin:0 0 4px;letter-spac
 .lead .k{font-size:44px;line-height:1.1;margin:4px 0 2px}.ld{color:var(--mute);font-size:13px}.la{color:var(--mute);font-size:12.5px}
 .scap{display:flex;justify-content:flex-end;color:var(--mute);font-size:12px;margin-bottom:10px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px}.tile+.tile{border-left:1px solid var(--line);padding-left:16px}
-@media (max-width:760px){.tiles{grid-template-columns:1fr}.tile+.tile{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px;margin-top:12px}}
+@media (max-width:759px){.tiles{grid-template-columns:1fr}.tile+.tile{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px;margin-top:12px}}
 .full{grid-column:1/-1}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;color:var(--mute)}.lg{display:inline-flex;align-items:center;gap:6px}
 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
@@ -986,10 +988,10 @@ ${FAMILY_RULES}
 .blabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btrack{height:10px;background:var(--track);border-radius:5px;overflow:hidden}
 .bar,.bar2{display:block;height:100%;background:var(--hc,var(--h-${OTHER_KEY}));border-radius:5px}.bar,.bar2{min-width:2px}
 .bval{text-align:right;font-variant-numeric:tabular-nums}
-.rn{display:block;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rn{display:block;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rn:focus-visible{white-space:normal;overflow:visible}
 .ftab{margin-top:14px}.ftab td:first-child{white-space:nowrap}.ftab .sw{margin-right:8px;border-radius:3px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
-td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
+td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}@media (max-width:759px){.mwrap td.sc,.mwrap th.sc{display:none}}
 .tw{overflow-x:auto;max-width:100%}.tw table{min-width:640px}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:8px 0}.note p:last-child{margin:0}.note summary{cursor:pointer;color:var(--ink)}
 ${harnessColourRules(palette)}
 .hs{background:var(--hc,var(--h-${OTHER_KEY}))}
@@ -1019,7 +1021,7 @@ ${harnessColourRules(palette)}
 .tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
 .tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--ink)}
 .hchart:has(#hshare:checked) .hseg,.hchart:has(#hshare:checked) .cseg{height:var(--s)}.hchart:has(#hshare:checked) .hbar{height:100%}
-@media (prefers-reduced-motion:no-preference){.hseg,.cseg{transition:height .2s ease}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}.wbtn{transition:opacity .15s ease}}
+@media (prefers-reduced-motion:no-preference){.hseg,.cseg{transition:height 320ms ease-in-out}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}.wbtn{transition:opacity .15s ease}}
 .hchart:has([data-h]:hover) [data-h]{opacity:.25}.hchart:has([data-h]:focus-visible) [data-h]{opacity:.25}
 ${harnessIsolate(palette)}
 .hseg:hover,.hseg:focus-visible,.cseg:hover,.cseg:focus-visible{background:color-mix(in oklch,var(--hc) 80%,var(--ink))}
