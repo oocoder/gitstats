@@ -75,11 +75,39 @@ interface RankRow {
   /** Colour key (data-h). */
   key: string;
   count: number;
+  /** The row's share as text, for its tooltip and its hidden table cell. */
+  share: string;
   /** Tooltip: the row's share, which the row itself does not print. */
   tip: string;
 }
 
+/** Count entries largest first, ties in the given order. Ranking never
+ * depends on how the counters were built. */
+function byCountDesc(d: Record<string, number>): [string, number][] {
+  return Object.entries(d).sort((a, b) => b[1] - a[1]);
+}
+
 const commits = (n: number): string => `${group(n)} commit${s(n)}`;
+
+/** The visually hidden style: one pixel, clipped, out of the tab order. A
+ * hidden data table mirrors a chart for readers that cannot see it. */
+const VH =
+  "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
+
+/** A visually hidden data table for one chart: a caption, column and row
+ * headers, one body row per line of data. Not focusable; reached through
+ * `aria-details` on the chart it mirrors. */
+function hiddenTable(
+  id: string,
+  caption: string,
+  head: readonly string[],
+  rows: readonly string[],
+): string {
+  return `<div class="vh"><table id="${id}"><caption>${esc(caption)}</caption><thead><tr>${
+    head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")
+  }</tr></thead><tbody>${rows.map((r) => `<tr>${r}</tr>`).join("")}</tbody></table></div>`;
+}
+const thRow = (label: string): string => `<th scope="row">${esc(label)}</th>`;
 
 /** A ranked list as card rows. Up to six names keep a row; past six the top
  * five stay and every further name joins one grey "Other (N ...)" row with
@@ -91,13 +119,14 @@ function rankRows(
   denom: number,
   keyOf: (name: string) => string,
 ): RankRow[] {
-  const named = Object.entries(d).filter(([k, v]) => k !== UNATTR && v > 0);
+  const named = byCountDesc(d).filter(([k, v]) => k !== UNATTR && v > 0);
   const kept = named.length > 6 ? named.slice(0, 5) : named;
   const shareOf = (n: number): string => `${pc(n, denom)} of AI-assisted commits`;
   const rows: RankRow[] = kept.map(([name, count]) => ({
     name,
     key: keyOf(name),
     count,
+    share: shareOf(count),
     tip: `${name}: ${commits(count)}, ${shareOf(count)}`,
   }));
   const tail = named.slice(kept.length);
@@ -108,6 +137,7 @@ function rankRows(
       name: `Other (${tail.length} ${unit})`,
       key: "other",
       count,
+      share: shareOf(count),
       tip: `Other, ${members}: ${commits(count)}, ${shareOf(count)}`,
     });
   }
@@ -117,15 +147,37 @@ function rankRows(
 /** Ranked rows: name, a track scaled to the card's largest value (the top
  * row fills it) and the count. The share is in the row's tooltip. */
 function rankedRows(rows: RankRow[], cls: string): string {
-  const top = Math.max(1, ...rows.map((r) => r.count));
+  const top = Math.max(1, ...rows.filter((r) => r.key !== "unattr").map((r) => r.count));
   return rows.map((r) =>
     `<div class="brow" data-h="${r.key}" title="${esc(r.tip)}">` +
     `<span class="blabel">${esc(r.name)}</span>` +
     `<span class="btrack"><span class="${cls}" style="width:${
-      fixed(100 * r.count / top, 1)
+      fixed(Math.min(100, 100 * r.count / top), 1)
     }%"></span></span>` +
     `<span class="bval">${group(r.count)}</span></div>`
   ).join("");
+}
+
+/** A ranked card's chart: the rows inside one image role named for the
+ * card and its window, linked to a hidden table carrying every count and
+ * share the rows show or hover. */
+function rankedChart(
+  rows: RankRow[],
+  cls: string,
+  label: string,
+  id: string,
+  noun: string,
+): string {
+  return `<div class="rank" role="img" aria-label="${esc(label)}" aria-details="${id}">${
+    rankedRows(rows, cls)
+  }</div>${
+    hiddenTable(
+      id,
+      label,
+      [noun, "Commits", "Share"],
+      rows.map((r) => `${thRow(r.name)}<td>${group(r.count)}</td><td>${esc(r.share)}</td>`),
+    )
+  }`;
 }
 
 function stack(d: Record<string, number>, denom: number): string {
@@ -192,7 +244,7 @@ export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
   const weak = commits < 10 || total.repos < 2;
   const scale = commits <= 0 ? "" : `${group(commits)} commit${s(commits)}` +
     (weak ? "" : ` · ${group(total.repos)} repos`);
-  const ranked = Object.entries(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
+  const ranked = byCountDesc(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
   const topLine = ranked.length && total.ai_commits > 0
     ? `Top harness: ${ranked[0][0]}`
     : "No AI-assisted commits yet";
@@ -237,7 +289,7 @@ const COPY_ICON =
 
 /** Hover-revealed button that copies its chart card as an image (see WIDGET_SCRIPT). */
 function widgetButton(heading: string, file: string, range: string): string {
-  const label = esc(`Copy image of ${heading}`);
+  const label = esc(`Copy ${heading} as an image`);
   return `<button type="button" class="wbtn" hidden aria-label="${label}" title="${label}" data-file="ai-contribution-${file}.png" data-head="${
     esc(heading)
   }" data-range="${esc(range)}">${COPY_ICON}</button>`;
@@ -341,7 +393,7 @@ function leadCard(
 missing figure is a dash with no sub-line, never a zero. Unattributed is
 not a harness; the runner-up is named when it is within 3 points. */
 function stripCard(total: Totals, life: string): string {
-  const ranked = Object.entries(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
+  const ranked = byCountDesc(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
   const [top, next] = ranked;
   const close = top && next && total.ai_commits > 0 &&
     100 * (top[1] - next[1]) / total.ai_commits <= 3;
@@ -567,7 +619,7 @@ function commitsCard(
   const md = total.month_detail;
   const bm = total.by_month;
   const cnt = (m: string, h: string): number => md[m]?.harness?.[h] ?? 0;
-  const hRank = Object.keys(total.by_harness);
+  const hRank = byCountDesc(total.by_harness).map(([h]) => h);
   const rankIn = (rank: readonly string[]) => (h: string): number => {
     const i = rank.indexOf(h);
     return i < 0 ? rank.length : i;
@@ -604,8 +656,7 @@ function commitsCard(
   const tots = keys.map((k) => md[k]?.commits ?? hOrder.reduce((a, h) => a + cnt(k, h), 0));
   const peak = Math.max(1, ...tots);
   const peakCell = Math.max(1, ...keys.flatMap((k) => hOrder.map((h) => cnt(k, h))));
-  const tip = (h: string, t: string): string =>
-    `data-h="${palette.keyOf(h)}" data-t="${esc(t)}" tabindex="0"`;
+  const tip = (h: string, t: string): string => `data-h="${palette.keyOf(h)}" data-t="${esc(t)}"`;
   // Every row of the card, chart columns, month header and heatmap cells,
   // carries this template, so a cell sits under its column.
   const grid = `grid-template-columns:96px repeat(${keys.length},minmax(30px,1fr));min-width:${
@@ -633,7 +684,7 @@ function commitsCard(
     }).join("");
     const t = tots[i];
     const bar = `<div class="hbar" data-t="${esc(`${k}: ${t} commit${s(t)}${sofar}`)}">${
-      segs || `<span class="hz" tabindex="0" data-t="${k}: 0 commits${sofar}"></span>`
+      segs || `<span class="hz" data-t="${k}: 0 commits${sofar}"></span>`
     }</div>`;
     return column(i, bar, sofar);
   }).join("");
@@ -641,7 +692,7 @@ function commitsCard(
     const sofar = k === partial ? ", so far" : "";
     const segs = fOrder.filter((f) => famCnt(k, f)).map((f) => {
       const v = famCnt(k, f);
-      return `<span class="cseg f-${famClass(f)}" tabindex="0" data-t="${
+      return `<span class="cseg f-${famClass(f)}" data-t="${
         esc(`${k} · ${f}: ${v} commit${s(v)} (${pc(v, tots[i])})`)
       }" style="--c:${fixed(100 * v / peak, 2)}%;--s:${
         fixed(100 * v / Math.max(1, tots[i]), 2)
@@ -656,13 +707,13 @@ function commitsCard(
           ? `${k}: ${tots[i]} commit${s(tots[i])}, ${pct} AI-assisted${sofar}`
           : `${k}: no commits${sofar}`,
       )
-    }">${segs || `<span class="hz" tabindex="0" data-t="${k}: no commits${sofar}"></span>`}</div>`;
+    }">${segs || `<span class="hz" data-t="${k}: no commits${sofar}"></span>`}</div>`;
     return column(i, bar, sofar);
   }).join("");
   const legendRow = (cls: string, order: string[], totsOf: Record<string, number>): string =>
     `<div class="legend ${cls}">${
       order.map((n) =>
-        `<span class="lg"${cls === "lg-h" ? ` data-h="${palette.keyOf(n)}" tabindex="0"` : ""}>${
+        `<span class="lg"${cls === "lg-h" ? ` data-h="${palette.keyOf(n)}"` : ""}>${
           cls === "lg-h"
             ? `<span class="sw hs"></span>`
             : `<span class="sw f-${famClass(n)}"></span>`
@@ -684,34 +735,81 @@ function commitsCard(
   const monthsRow = `<div class="hrow hmonths" style="${grid}"><span class="hname"></span>${
     keys.map((k) => `<span class="hcl">${monthTag(k)}</span>`).join("")
   }</div>`;
-  const cgrid = (cls: string, cols: string): string =>
-    `<div class="${cls}" style="${grid}"><span class="hname"></span>${cols}</div>`;
+  const cgrid = (cls: string, cols: string, id: string, view: string): string =>
+    `<div class="${cls}" style="${grid}" role="img" tabindex="0" aria-label="${
+      esc(`Commits per month by ${view}, ${range}`)
+    }" aria-details="${id}" data-t="${
+      esc(
+        `By ${view}, ${range}: ${commits(winCommits)}${
+          winCommits ? `, ${group(winAi)} AI-assisted (${pc(winAi, winCommits)})` : ""
+        }`,
+      )
+    }"><span class="hname"></span>${cols}</div>`;
   const heading = "Commits per month";
   const chip = (id: string, label: string, on: boolean): string =>
-    `<input type="radio" name="cview" id="${id}"${
+    `<span class="chip"><input type="radio" name="cview" id="${id}"${
       on ? " checked" : ""
-    }><label for="${id}">${label}</label>`;
+    }><label for="${id}">${label}</label></span>`;
+  // One hidden table per chart, mirroring what the columns, segments and
+  // cells draw and what their tooltips say. The partial month says so in
+  // its row header.
+  const winCommits = tots.reduce((a, b) => a + b, 0);
+  const aiOf = (i: number): number => {
+    const d = md[keys[i]];
+    return d?.ai ?? tots[i] - cnt(keys[i], UNATTR);
+  };
+  const winAi = keys.reduce((a, _, i) => a + aiOf(i), 0);
+  const colTable = (
+    id: string,
+    view: string,
+    order: string[],
+    countOf: (k: string, n: string) => number,
+  ): string =>
+    hiddenTable(
+      id,
+      `Commits per month by ${view}, ${range}`,
+      ["Month", "Commits", "AI-assisted", ...order],
+      keys.map((k, i) =>
+        `${thRow(`${monthLabel(k)}${k === partial ? " (so far)" : ""}`)}<td>${
+          group(tots[i])
+        }</td><td>${tots[i] ? `${group(aiOf(i))} (${pc(aiOf(i), tots[i])})` : "0"}</td>${
+          order.map((n) => `<td>${group(countOf(k, n))}</td>`).join("")
+        }`
+      ),
+    );
   return `<div class="card full hchart wcv"><div class="hh">${
     widgetHead(heading, "commits-by-month")
   }<label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label>${
     windowLabel(range)
   }${widgetButton(heading, "commits-by-month", range)}</div>
-<div class="views" role="group" aria-label="Stack by">${chip("v-harness", "By harness", true)}${
-    chip("v-family", "By model family", false)
-  }</div>
-<div class="mwrap"><figure role="img" aria-label="Commits per month, stacked columns by harness or by model family" class="hfig">${
-    cgrid("cgrid view-h", hCols)
-  }${cgrid("cgrid view-f", fCols)}</figure>
+<fieldset class="views"><legend class="vh">Stack by</legend>${
+    chip("v-harness", "By harness", true)
+  }${chip("v-family", "By model family", false)}</fieldset>
+<div class="mwrap"><figure class="hfig">${cgrid("cgrid view-h", hCols, "tbl-cols-h", "harness")}${
+    cgrid("cgrid view-f", fCols, "tbl-cols-f", "model family")
+  }</figure>
 ${legendRow("lg-h", hOrder, hTots)}${legendRow("lg-f", fOrder, fTots)}
-<div class="hmap"><div class="hhead">Commits per harness per month</div>${monthsRow}${rows}
+<div class="hmap" role="img" aria-label="${
+    esc(`Commits per harness per month, ${range}`)
+  }" aria-details="tbl-heat"><div class="hhead">Commits per harness per month</div>${monthsRow}${rows}
 <div class="hless">Less <span class="hc b0"></span><span class="hc b1"></span><span class="hc b2"></span><span class="hc b3"></span><span class="hc b4"></span> More</div></div></div>
+${colTable("tbl-cols-h", "harness", hOrder, cnt)}${
+    colTable("tbl-cols-f", "model family", fOrder, famCnt)
+  }${
+    hiddenTable(
+      "tbl-heat",
+      `Commits per harness per month, ${range}`,
+      ["Harness", ...keys.map(monthLabel)],
+      hOrder.map((h) => `${thRow(h)}${keys.map((k) => `<td>${group(cnt(k, h))}</td>`).join("")}`),
+    )
+  }</div>
 <div id="htip" popover="manual" role="tooltip"></div></div>
 <script>(()=>{const t=document.getElementById("htip");if(!t)return;const s=e=>e.target.closest&&e.target.closest("[data-t]");
 const on=e=>{const c=s(e);if(!c||!c.dataset.t){return}t.textContent=c.dataset.t;t.showPopover();const r=c.getBoundingClientRect(),w=t.offsetWidth;
 t.style.left=Math.max(4,Math.min(r.left+r.width/2-w/2,innerWidth-w-4))+"px";t.style.top=Math.max(4,r.top-t.offsetHeight-6)+"px"};
 const off=()=>{if(t.matches(":popover-open"))t.hidePopover()};
 document.addEventListener("pointerover",e=>s(e)?on(e):off());document.addEventListener("focusin",e=>s(e)?on(e):off());
-document.addEventListener("focusout",off)})()</script>`;
+document.addEventListener("focusout",off);document.addEventListener("keydown",e=>{if(e.key==="Escape")off()});addEventListener("scroll",off,{capture:true,passive:true})})()</script>`;
 }
 
 /** Inline script: draws the summary image and copies or downloads it. */
@@ -788,8 +886,8 @@ return cv};
 let tm;const say=(btn,t)=>{m.style.left="0px";m.textContent=t;const r=btn.getBoundingClientRect();m.style.left=Math.max(4,r.right-m.offsetWidth)+scrollX+"px";m.style.top=r.bottom+6+scrollY+"px";clearTimeout(tm);tm=setTimeout(()=>{m.textContent=""},6000)};
 const OK="Chart image copied. Paste it anywhere.",NO="Could not copy or download. Try again, or take a screenshot.";
 const dl=(blob,name)=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download=name;d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
-const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note,details"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
-const hs=card.querySelector("#hshare"),vf=card.querySelector("#v-family"),suf=vf?(vf.checked?" · by model family":" · by harness")+(hs&&hs.checked?" · share of month":""):"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
+const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note,details,.vh"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
+const hs=card.querySelector("#hshare"),vf=card.querySelector("#v-family"),HA=CSS.supports("selector(:has(*))"),suf=vf?((HA&&vf.checked)?" · by model family":" · by harness")+((HA&&hs&&hs.checked)?" · share of month":""):"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
 g.fillStyle=tok("--card");g.beginPath();g.roundRect(0,0,fw,fh,12);g.fill();
 const fam=hc.fontFamily,fs=30,ls=q(hc.letterSpacing)*(fs/(q(hc.fontSize)||13));let head=(b.dataset.head||"").trim();if(hc.textTransform==="uppercase")head=head.toUpperCase();const cw=fw-m*2;
 g.letterSpacing=ls+"px";g.font="700 "+fs+"px "+fam;const w1=g.measureText(head).width;g.letterSpacing="0px";g.font="500 15px "+fam;const w2=suf?g.measureText(suf).width+8:0;
@@ -878,9 +976,11 @@ export function renderHtml(
       fc["Unattributed"] = r.commits - r.ai_commits;
       const top = Object.keys(r.by_harness)[0] ?? "–";
       // A long name truncates; its title carries it in full.
-      return `<tr><td><span class="rn" title="${esc(name)}">${esc(name)}</span></td><td class="n">${
-        group(r.commits)
-      }</td><td class="n">${fixed(r.ai_pct, 0)}%</td>` +
+      return `<tr><td><span class="rn"${name.length > 30 ? ' tabindex="0"' : ""} title="${
+        esc(name)
+      }">${esc(name)}</span></td><td class="n">${group(r.commits)}</td><td class="n">${
+        fixed(r.ai_pct, 0)
+      }%</td>` +
         `<td class="n">${fixed(r.ai_lines_pct, 0)}%</td><td>${esc(top)}</td><td class="sc">${
           stack(fc, r.commits)
         }</td></tr>`;
@@ -897,7 +997,7 @@ export function renderHtml(
     const c = d.commits, ai = d.ai, mine = c - ai;
     // AI harnesses only: Unattributed is the absence of a line. Ranked by
     // the month's count, ties in all-time rank, cut at three.
-    const rank = Object.keys(total.by_harness);
+    const rank = byCountDesc(total.by_harness).map(([h]) => h);
     const mix = Object.entries(d.harness)
       .filter(([h]) => h !== UNATTR)
       .sort(([a, x], [b, y]) => y - x || rank.indexOf(a) - rank.indexOf(b))
@@ -917,6 +1017,7 @@ export function renderHtml(
       name: UNATTR,
       key: "unattr",
       count: unattr,
+      share: `${pc(unattr, total.commits)} of all commits`,
       tip: `${UNATTR}: ${commits(unattr)}, ${pc(unattr, total.commits)} of all commits`,
     }]
     : [];
@@ -930,21 +1031,15 @@ export function renderHtml(
   // columns, the legend, the heatmap and the ranked cards.
   const palette = harnessPalette(pageHarnesses(total));
   // Ranked cards: bars scaled to the card's top value, share in tooltips.
-  const byHarness = rankedRows(
-    [
-      ...rankRows(total.by_harness, "harnesses", total.ai_commits, palette.keyOf),
-      ...unattrRow,
-    ],
-    "bar",
-  );
-  const topModels = rankedRows(
-    rankRows(
-      total.by_harness_model,
-      "models",
-      total.ai_commits,
-      (k) => palette.keyOf(k.slice(0, k.indexOf(" ("))),
-    ),
-    "bar2",
+  const byHarness: RankRow[] = [
+    ...rankRows(total.by_harness, "harnesses", total.ai_commits, palette.keyOf),
+    ...unattrRow,
+  ];
+  const topModels: RankRow[] = rankRows(
+    total.by_harness_model,
+    "models",
+    total.ai_commits,
+    (k) => palette.keyOf(k.slice(0, k.indexOf(" ("))),
   );
   const remoteStyles = chrome ? `.receipt{color:var(--mute);font-size:12px;margin:0}` : "";
   // One definition of lines changed; GitHub mode states its own difference
@@ -974,7 +1069,7 @@ main>*{grid-column:1/-1;min-width:0}h1{font-size:24px;margin:0 0 4px;letter-spac
 .lead .k{font-size:44px;line-height:1.1;margin:4px 0 2px}.ld{color:var(--mute);font-size:13px}.la{color:var(--mute);font-size:12.5px}
 .scap{display:flex;justify-content:flex-end;color:var(--mute);font-size:12px;margin-bottom:10px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px}.tile+.tile{border-left:1px solid var(--line);padding-left:16px}
-@media (max-width:760px){.tiles{grid-template-columns:1fr}.tile+.tile{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px;margin-top:12px}}
+@media (max-width:759px){.tiles{grid-template-columns:1fr}.tile+.tile{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px;margin-top:12px}}
 .full{grid-column:1/-1}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;color:var(--mute)}.lg{display:inline-flex;align-items:center;gap:6px}
 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
@@ -986,10 +1081,11 @@ ${FAMILY_RULES}
 .blabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btrack{height:10px;background:var(--track);border-radius:5px;overflow:hidden}
 .bar,.bar2{display:block;height:100%;background:var(--hc,var(--h-${OTHER_KEY}));border-radius:5px}.bar,.bar2{min-width:2px}
 .bval{text-align:right;font-variant-numeric:tabular-nums}
-.rn{display:block;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rn{display:block;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rn:focus-visible{white-space:normal;overflow:visible}
 .ftab{margin-top:14px}.ftab td:first-child{white-space:nowrap}.ftab .sw{margin-right:8px;border-radius:3px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
-td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
+td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}@media (max-width:759px){.mwrap td.sc,.mwrap th.sc{display:none}}
+.vh{${VH}}
 .tw{overflow-x:auto;max-width:100%}.tw table{min-width:640px}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:8px 0}.note p:last-child{margin:0}.note summary{cursor:pointer;color:var(--ink)}
 ${harnessColourRules(palette)}
 .hs{background:var(--hc,var(--h-${OTHER_KEY}))}
@@ -1000,9 +1096,10 @@ ${harnessColourRules(palette)}
 .hcol{display:flex;flex-direction:column;align-items:center;container-type:inline-size}
 .htot{font-size:11px;line-height:16px;color:var(--mute);max-width:100%;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
 @container (max-width:42px){.htot{display:none}}
-.views{position:relative;display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 12px}
-.views input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
-.views label{font-size:12px;line-height:1.2;color:var(--mute);cursor:pointer;padding:4px 11px;border:1px solid var(--line);border-radius:999px}
+fieldset.views{position:relative;display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0;margin:-2px 0 12px;min-width:0}
+.chip{position:relative;display:inline-flex;align-items:center;min-width:24px;min-height:24px}
+.views input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.views label{font-size:12px;line-height:1.2;color:var(--mute);cursor:pointer;padding:4px 11px;border:1px solid var(--line);border-radius:999px;min-height:24px}
 .views input:checked+label{background:var(--track);color:var(--ink);border-color:var(--mute)}
 .views input:focus-visible+label{outline:2px solid var(--ink);outline-offset:1px}
 .view-f,.legend.lg-f{display:none}
@@ -1011,7 +1108,7 @@ ${harnessColourRules(palette)}
 .hbar{flex:1;width:70%;display:flex;flex-direction:column-reverse;justify-content:flex-start}
 .hz{display:block;height:2px;width:100%;background:var(--line)}
 .hfig{margin:0}.hch{height:200px}
-.win{margin-left:auto;font-size:12px;color:var(--mute);white-space:nowrap;letter-spacing:0;text-transform:none;font-weight:400}
+.cgrid:focus-visible{outline:2px solid var(--ink);outline-offset:4px}.win{margin-left:auto;font-size:12px;color:var(--mute);white-space:nowrap;letter-spacing:0;text-transform:none;font-weight:400}
 .hmonths{margin-bottom:6px;color:var(--mute)}.hmonths .hcl{font-size:11px;text-align:center;white-space:nowrap}
 .hcol.partial .hbar{opacity:.55}.sofar{font-style:normal;font-size:11px;color:var(--mute);font-weight:400;margin-left:4px}
 .tgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);cursor:pointer}.hh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;position:relative;padding-right:38px;margin-bottom:12px}.hh h2{margin:0;flex:1 1 auto;min-width:0}
@@ -1019,7 +1116,9 @@ ${harnessColourRules(palette)}
 .tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
 .tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--ink)}
 .hchart:has(#hshare:checked) .hseg,.hchart:has(#hshare:checked) .cseg{height:var(--s)}.hchart:has(#hshare:checked) .hbar{height:100%}
-@media (prefers-reduced-motion:no-preference){.hseg,.cseg{transition:height .2s ease}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}.wbtn{transition:opacity .15s ease}}
+@media (prefers-reduced-motion:no-preference){.hseg,.cseg{transition:height 320ms ease-in-out}.tk::after{transition:left .2s ease}.sharebtn{transition:opacity .15s ease}.wbtn{transition:opacity .15s ease}}
+@media (forced-colors:active){.hseg,.cseg,.hc{border:1px solid CanvasText}}
+@media (hover:none){.wbtn,.sharebtn{opacity:1;pointer-events:auto}}
 .hchart:has([data-h]:hover) [data-h]{opacity:.25}.hchart:has([data-h]:focus-visible) [data-h]{opacity:.25}
 ${harnessIsolate(palette)}
 .hseg:hover,.hseg:focus-visible,.cseg:hover,.cseg:focus-visible{background:color-mix(in oklch,var(--hc) 80%,var(--ink))}
@@ -1043,11 +1142,11 @@ ${
 .sharemsg{position:absolute;top:34px;right:0;max-width:min(320px,100%);font-size:12px;line-height:1.45;color:var(--ink)}.sharemsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 .wcv{position:relative}
 .wbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--mute);opacity:0;pointer-events:none;cursor:pointer}
-.wbtn[hidden]{display:none}.wcv:has(>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}.wbtn:hover{opacity:1;pointer-events:auto;color:var(--ink);border-color:var(--mute)}.wcv .wbtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s;outline:2px solid var(--ink);outline-offset:1px}.wbtn svg{width:16px;height:16px;display:block}
+.wbtn[hidden]{display:none}.wcv:has(>.hh:hover) .wbtn,.wcv:has(>.hh:focus-within) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}.wbtn:hover{opacity:1;pointer-events:auto;color:var(--ink);border-color:var(--mute)}.wcv .wbtn:focus-visible{opacity:1;pointer-events:auto;transition-delay:0s;outline:2px solid var(--ink);outline-offset:1px}.wbtn svg{width:16px;height:16px;display:block}
 #wmsg{position:absolute;left:0;top:0;margin:0;max-width:320px;font-size:12px;line-height:1.45;color:var(--ink)}#wmsg:not(:empty){border:1px solid var(--line);background:var(--card);padding:4px 8px;border-radius:6px}
 </style></head><body><main>
 <header class="mast"><h1>AI Contribution</h1>
-<button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image">${COPY_ICON}</button>
+<button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary as an image" title="Copy summary as an image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
 <div class="sub">From the Co-Authored-By lines in your commits. Generated ${gen}.</div></header>${remoteChrome}
 ${
@@ -1057,7 +1156,7 @@ ${stripCard(total, life)}
 ${commitsCard(total, palette, keys, partialKey, winRange)}
 <div class="card full wcv">${
         widgetRow("Month by month", "month-by-month", winRange)
-      }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
+      }<div class="tw"><table><thead><tr><th scope="col">Month</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th class="n" scope="col">Lines per AI commit</th><th class="n" scope="col">Lines per unattributed commit</th><th scope="col">Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div></div>
 <div class="card side wcv">${
         widgetRow("Model family share: commits vs lines changed", "family-share", life)
@@ -1065,23 +1164,35 @@ ${commitsCard(total, palette, keys, partialKey, winRange)}
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${
         stack(total.lines_by_family, total.lines)
-      }</div><table class="ftab"><thead><tr><th>Model family</th><th class="n">Share of commits</th><th class="n">Share of lines</th></tr></thead><tbody>${famRows}</tbody></table></div>
-<div class="card half wcv">${
-        widgetRow("By harness (AI commits)", "by-harness", life)
-      }${byHarness}</div>
-<div class="card half wcv">${
-        widgetRow("Top models (AI commits)", "top-models", life)
-      }${topModels}</div>
+      }</div><table class="ftab"><thead><tr><th scope="col">Model family</th><th class="n" scope="col">Share of commits</th><th class="n" scope="col">Share of lines</th></tr></thead><tbody>${famRows}</tbody></table></div>
+<div class="card half wcv">${widgetRow("By harness (AI commits)", "by-harness", life)}${
+        rankedChart(
+          byHarness,
+          "bar",
+          `By harness (AI commits), all time ${life}`,
+          "tbl-by-harness",
+          "Harness",
+        )
+      }</div>
+<div class="card half wcv">${widgetRow("Top models (AI commits)", "top-models", life)}${
+        rankedChart(
+          topModels,
+          "bar2",
+          `Top models (AI commits), all time ${life}`,
+          "tbl-top-models",
+          "Model",
+        )
+      }</div>
 <div class="card full wcv">${
         widgetRow("By repo", "by-repo", life)
-      }<div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
+      }<div class="tw"><table><thead><tr><th scope="col">Repo</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th scope="col">Top harness</th><th scope="col">Model family mix</th></tr></thead>
 <tbody>${repoRows.join("")}</tbody></table></div></div>`
       : emptyCard(!!chrome)
   }
 <details class="note"><summary>Definitions</summary><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
   } lines in one commit (generated files or data). ${lineNote}</p><p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p></details>
-</main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
+</main><span id="wmsg" role="status" aria-live="polite"></span><script type="application/json" id="sharedata">${
     JSON.stringify(shareCardData(total, now)).replaceAll("<", "\\u003c")
   }</script><script>${SHARE_SCRIPT}</script><script>${WIDGET_SCRIPT}</script></body></html>`;
 }
