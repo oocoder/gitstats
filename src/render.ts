@@ -1156,7 +1156,7 @@ ${stripCard(total, life)}
 ${commitsCard(total, palette, keys, partialKey, winRange)}
 <div class="card full wcv">${
         widgetRow("Month by month", "month-by-month", winRange)
-      }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
+      }<div class="tw"><table><thead><tr><th scope="col">Month</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th class="n" scope="col">Lines per AI commit</th><th class="n" scope="col">Lines per unattributed commit</th><th scope="col">Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div></div>
 <div class="card side wcv">${
         widgetRow("Model family share: commits vs lines changed", "family-share", life)
@@ -1164,7 +1164,7 @@ ${commitsCard(total, palette, keys, partialKey, winRange)}
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${
         stack(total.lines_by_family, total.lines)
-      }</div><table class="ftab"><thead><tr><th>Model family</th><th class="n">Share of commits</th><th class="n">Share of lines</th></tr></thead><tbody>${famRows}</tbody></table></div>
+      }</div><table class="ftab"><thead><tr><th scope="col">Model family</th><th class="n" scope="col">Share of commits</th><th class="n" scope="col">Share of lines</th></tr></thead><tbody>${famRows}</tbody></table></div>
 <div class="card half wcv">${widgetRow("By harness (AI commits)", "by-harness", life)}${
         rankedChart(
           byHarness,
@@ -1185,7 +1185,7 @@ ${commitsCard(total, palette, keys, partialKey, winRange)}
       }</div>
 <div class="card full wcv">${
         widgetRow("By repo", "by-repo", life)
-      }<div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
+      }<div class="tw"><table><thead><tr><th scope="col">Repo</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th scope="col">Top harness</th><th scope="col">Model family mix</th></tr></thead>
 <tbody>${repoRows.join("")}</tbody></table></div></div>`
       : emptyCard(!!chrome)
   }

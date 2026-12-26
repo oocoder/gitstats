@@ -180,7 +180,7 @@ Deno.test("family share card: legend is a table of family, commit share, line sh
   // Only the families present get a row, in the legend's fixed order.
   assertStringIncludes(
     html,
-    '<table class="ftab"><thead><tr><th>Model family</th><th class="n">Share of commits</th><th class="n">Share of lines</th></tr></thead><tbody><tr><td><span class="sw f-Anthropic"></span>Anthropic</td><td class="n">50%</td><td class="n">50%</td></tr><tr><td><span class="sw f-Unattributed"></span>Unattributed</td><td class="n">50%</td><td class="n">50%</td></tr></tbody></table>',
+    '<table class="ftab"><thead><tr><th scope="col">Model family</th><th class="n" scope="col">Share of commits</th><th class="n" scope="col">Share of lines</th></tr></thead><tbody><tr><td><span class="sw f-Anthropic"></span>Anthropic</td><td class="n">50%</td><td class="n">50%</td></tr><tr><td><span class="sw f-Unattributed"></span>Unattributed</td><td class="n">50%</td><td class="n">50%</td></tr></tbody></table>',
   );
   assert(!html.includes('class="sw f-Openweight"'));
   const mixed = renderHtml({
