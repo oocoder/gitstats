@@ -299,7 +299,7 @@ function leadCard(
   // History shorter than 24 months makes the earlier period shorter; say how long it is.
   const first = Object.keys(md).sort()[0] ?? "";
   const n = first ? before.filter((k) => k >= first).length : 0;
-  const span = n < 12 ? `${n} month${s(n)}` : "12 months";
+  const span = n > 0 && n < 12 ? `${n} month${s(n)}` : "12 months";
   const winShare = share(winAi, winAll);
   const beforeShare = share(beforeAi, beforeAll);
   let change = "";
