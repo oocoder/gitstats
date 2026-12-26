@@ -137,9 +137,11 @@ flowchart LR
 - v0.5.0 tagged: GitHub sync is the default, `--local [DIR]` the focused scan, attribution is
   trailer-only and deterministic. MIT licensed; public at github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
-- A dashboard design review round is approved and not yet built: the page will lead with its answer,
-  every card will name its window, and months will read left to right. Nothing on the page has
-  changed yet; the design and its four build phases are in the Pointers below.
+- A dashboard design review round is approved and part built. Its first phase is shipped: every card
+  states its window, months read left to right, the legend matches the chart, the heatmap has a
+  month header and scaled tiers, no data reads a dash, and the current month is marked partial.
+  Still to come: the answer-first layout, the colour and accessibility phase, and the screenshot
+  pass. The design and its build phases are in the Pointers below.
 
 ## Open items
 
@@ -156,9 +158,9 @@ flowchart LR
 - Dashboard design review round: four build phases (honest, answer-first, colour-access, qa-docs)
   from the design doc in the Pointers. The earlier review batches 2 (palette/CVD, light-theme
   heatmap low tiers) and 3 (a11y: tab stops, aria names, tooltip scroll/Escape) are folded into its
-  third phase. Until that lands, the page keeps its known gaps: months run newest first on the left,
-  no card states its window, the lines KPI prints the all-lines total, and the harness legend shows
-  all-time counts under a 12-month chart.
+  third phase. Remaining from the design after its first phase: the page still opens with four equal
+  KPI numbers instead of its answer, the two column charts still repeat the same months, the heatmap
+  is still tall and multi-hued, and the definitions still take two blocks.
 
 ## Pointers
 
