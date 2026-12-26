@@ -67,20 +67,63 @@ const pc = (n: number, d: number): string =>
 /** Empty string for singular nouns: commit/commits. */
 const s = (n: number): string => (n === 1 ? "" : "s");
 
-function bars(
+/** One row of a ranked card. */
+interface RankRow {
+  name: string;
+  /** Colour key (data-h). */
+  key: string;
+  count: number;
+  /** Tooltip: the row's share, which the row itself does not print. */
+  tip: string;
+}
+
+const commits = (n: number): string => `${group(n)} commit${s(n)}`;
+
+/** A ranked list as card rows. Up to six names keep a row; past six the top
+ * five stay and every further name joins one grey "Other (N ...)" row with
+ * their sum, named in its tooltip. Unattributed is not a name in the list
+ * (the caller adds it as its own row) and never counts toward the six. */
+function rankRows(
   d: Record<string, number>,
+  unit: string,
   denom: number,
-  limit = 12,
-  cls = "bar",
-  attr?: (k: string) => string,
-): string {
-  return Object.entries(d).slice(0, limit).map(([k, v]) => {
-    const w = denom ? 100 * v / denom : 0;
-    return `<div class="brow"${attr ? ` data-h="${esc(attr(k))}"` : ""}>` +
-      `<span class="blabel" title="${esc(k)}">${esc(k)}</span>` +
-      `<span class="btrack"><span class="${cls}" style="width:${fixed(w, 1)}%"></span></span>` +
-      `<span class="bval">${group(v)} <em>${pc(v, denom)}</em></span></div>`;
-  }).join("\n");
+  keyOf: (name: string) => string,
+): RankRow[] {
+  const named = Object.entries(d).filter(([k, v]) => k !== UNATTR && v > 0);
+  const kept = named.length > 6 ? named.slice(0, 5) : named;
+  const shareOf = (n: number): string => `${pc(n, denom)} of AI-assisted commits`;
+  const rows: RankRow[] = kept.map(([name, count]) => ({
+    name,
+    key: keyOf(name),
+    count,
+    tip: `${name}: ${commits(count)}, ${shareOf(count)}`,
+  }));
+  const tail = named.slice(kept.length);
+  if (tail.length) {
+    const count = tail.reduce((a, [, v]) => a + v, 0);
+    const members = tail.map(([n, v]) => `${n} ${group(v)}`).join(" · ");
+    rows.push({
+      name: `Other (${tail.length} ${unit})`,
+      key: "other",
+      count,
+      tip: `Other, ${members}: ${commits(count)}, ${shareOf(count)}`,
+    });
+  }
+  return rows;
+}
+
+/** Ranked rows: name, a track scaled to the card's largest value (the top
+ * row fills it) and the count. The share is in the row's tooltip. */
+function rankedRows(rows: RankRow[], cls: string): string {
+  const top = Math.max(1, ...rows.map((r) => r.count));
+  return rows.map((r) =>
+    `<div class="brow" data-h="${r.key}" title="${esc(r.tip)}">` +
+    `<span class="blabel">${esc(r.name)}</span>` +
+    `<span class="btrack"><span class="${cls}" style="width:${
+      fixed(100 * r.count / top, 1)
+    }%"></span></span>` +
+    `<span class="bval">${group(r.count)}</span></div>`
+  ).join("");
 }
 
 function stack(d: Record<string, number>, denom: number): string {
@@ -626,6 +669,17 @@ b.addEventListener("click",()=>{let c;try{c=exportCard(card,b)}catch{say(b,NO);r
 const png=new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error("toBlob")),"image/png"));const fall=()=>png.then(x=>{dl(x,name);say(b,"Could not copy here, so I downloaded "+name+" instead.")}).catch(()=>say(b,NO));
 let w;try{w=navigator.clipboard.write([new ClipboardItem({"image/png":png})])}catch{w=Promise.reject()}w.then(()=>say(b,OK),fall)})})})()`;
 
+/** The page with no commits at all: one short card saying what gitstats
+ * reads and what to run again. Remote mode also names the sign-in. */
+function emptyCard(remote: boolean): string {
+  const reads = remote
+    ? "gitstats reads the commit history of your GitHub repositories over the network"
+    : "gitstats reads the commit history of your local checkouts";
+  return `<div class="card empty"><h2>No commits to show yet</h2><p>None matched your authors file so far. ${reads} and counts the commits whose author email matches a pattern in that file. Check the patterns${
+    remote ? ", sign in with gh or set GITHUB_TOKEN" : ""
+  }, then run <code>gitstats${remote ? "" : " --local"}</code> again.</p></div>`;
+}
+
 /** Renders the HTML dashboard. Port of Python `render`. The scan scope is
  * intentionally NOT drawn: the page must not name folders or accounts. */
 export function renderHtml(
@@ -676,51 +730,86 @@ export function renderHtml(
     monthRange(Object.keys(total.month_detail), now);
   const famCommits: Record<string, number> = { ...total.by_family };
   famCommits["Unattributed"] = total.commits - total.ai_commits;
-  const legend = FAM_ORDER.map((f) =>
-    `<span class="lg"><span class="sw f-${famClass(f)}"></span>${f}</span>`
+  // The family table lists the families present, in the legend's order.
+  const famRows = FAM_ORDER.filter((f) =>
+    (famCommits[f] ?? 0) > 0 || (total.lines_by_family[f] ?? 0) > 0
+  ).map((f) =>
+    `<tr><td><span class="sw f-${famClass(f)}"></span>${esc(f)}</td><td class="n">${
+      share(famCommits[f] ?? 0, total.commits)
+    }</td><td class="n">${share(total.lines_by_family[f] ?? 0, total.lines)}</td></tr>`
   ).join("");
   const repoRows = Object.entries(per).sort((a, b) => b[1].commits - a[1].commits)
     .map(([name, r]) => {
       const fc: Record<string, number> = { ...r.by_family };
       fc["Unattributed"] = r.commits - r.ai_commits;
       const top = Object.keys(r.by_harness)[0] ?? "–";
-      return `<tr><td>${esc(name)}</td><td class="n">${group(r.commits)}</td><td class="n">${
-        fixed(r.ai_pct, 0)
-      }%</td>` +
+      // A long name truncates; its title carries it in full.
+      return `<tr><td><span class="rn" title="${esc(name)}">${esc(name)}</span></td><td class="n">${
+        group(r.commits)
+      }</td><td class="n">${fixed(r.ai_pct, 0)}%</td>` +
         `<td class="n">${fixed(r.ai_lines_pct, 0)}%</td><td>${esc(top)}</td><td class="sc">${
           stack(fc, r.commits)
         }</td></tr>`;
     });
-  const mrows = Object.entries(total.month_detail).slice(-12).reverse().map(
-    ([k, d]) => {
-      const c = d.commits, ai = d.ai, mine = c - ai;
-      // AI harnesses only: Unattributed is the absence of a line. Ranked by
-      // the month's count, ties in all-time rank, cut at three.
-      const rank = Object.keys(total.by_harness);
-      const mix = Object.entries(d.harness)
-        .filter(([h]) => h !== UNATTR)
-        .sort(([a, x], [b, y]) => y - x || rank.indexOf(a) - rank.indexOf(b))
-        .slice(0, 3)
-        .map(([h, v]) => `${esc(h)} ${fixed(100 * v / c, 0)}%`).join(", ");
-      const sofar = k === partialKey ? ' <em class="sofar">so far</em>' : "";
-      const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
-      return `<tr><td>${label}${sofar}</td><td class="n">${group(c)}</td>` +
-        `<td class="n">${pc(ai, c)}</td><td class="n">${pc(d.ai_lines, d.lines)}</td>` +
-        `<td class="n">${ai ? groupFixed0(d.ai_lines / ai) : "–"}</td><td class="n">${
-          mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "–"
-        }</td>` +
-        `<td>${mix}</td></tr>`;
-    },
-  );
+  // One row per window month, newest first, built from the window keys: a
+  // month without commits (no entry in month_detail) is a dash row.
+  const DASH_ROW =
+    '<td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>–</td>';
+  const mrows = [...keys].reverse().map((k) => {
+    const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
+    const sofar = k === partialKey ? ' <em class="sofar">so far</em>' : "";
+    const d = total.month_detail[k];
+    if (!d || d.commits <= 0) return `<tr><td>${label}${sofar}</td>${DASH_ROW}</tr>`;
+    const c = d.commits, ai = d.ai, mine = c - ai;
+    // AI harnesses only: Unattributed is the absence of a line. Ranked by
+    // the month's count, ties in all-time rank, cut at three.
+    const rank = Object.keys(total.by_harness);
+    const mix = Object.entries(d.harness)
+      .filter(([h]) => h !== UNATTR)
+      .sort(([a, x], [b, y]) => y - x || rank.indexOf(a) - rank.indexOf(b))
+      .slice(0, 3)
+      .map(([h, v]) => `${esc(h)} ${fixed(100 * v / c, 0)}%`).join(", ");
+    return `<tr><td>${label}${sofar}</td><td class="n">${group(c)}</td>` +
+      `<td class="n">${pc(ai, c)}</td><td class="n">${pc(d.ai_lines, d.lines)}</td>` +
+      `<td class="n">${ai ? groupFixed0(d.ai_lines / ai) : "–"}</td><td class="n">${
+        mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "–"
+      }</td>` +
+      `<td>${mix}</td></tr>`;
+  });
+  // Unattributed is the commits without a line: its own neutral row.
+  const unattr = total.commits - total.ai_commits;
+  const unattrRow: RankRow[] = unattr > 0
+    ? [{
+      name: UNATTR,
+      key: "unattr",
+      count: unattr,
+      tip: `${UNATTR}: ${commits(unattr)}, ${pc(unattr, total.commits)} of all commits`,
+    }]
+    : [];
   const gen = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${
     pad2(now.getHours())
   }:${pad2(now.getMinutes())}`;
   const remoteChrome = chrome
     ? `\n${chrome.shortfall ? `<div class="receipt">${esc(chrome.shortfall)}</div>` : ""}`
     : "";
-  const remoteStyles = chrome
-    ? `.receipt{color:var(--mute);font-size:12px;margin:-14px 0 20px}`
-    : "";
+  // Ranked cards: bars scaled to the card's top value, share in tooltips.
+  const byHarness = rankedRows(
+    [
+      ...rankRows(total.by_harness, "harnesses", total.ai_commits, hKey),
+      ...unattrRow,
+    ],
+    "bar",
+  );
+  const topModels = rankedRows(
+    rankRows(
+      total.by_harness_model,
+      "models",
+      total.ai_commits,
+      (k) => hKey(k.slice(0, k.indexOf(" ("))),
+    ),
+    "bar2",
+  );
+  const remoteStyles = chrome ? `.receipt{color:var(--mute);font-size:12px;margin:0}` : "";
   // One definition of lines changed; GitHub mode states its own difference
   // inside it instead of in a footnote that could read as a contradiction.
   const lineNote = chrome
@@ -732,29 +821,35 @@ export function renderHtml(
 --anthropic:#d97757;--openai:#10a37f;--openweight:#5b7cfa;--google:#e3a008;--unknown:#a8a6a0;--human:#64748b}
 @media (prefers-color-scheme:dark){:root{--bg:#151514;--card:#1f1f1d;--ink:#ecebe7;--mute:#a09e98;--line:#2e2d2a;--track:#2a2926;--human:#94a3b8;--unknown:#8c8984}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif}
-main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;margin:0 0 4px;letter-spacing:-.01em}
-.sub{color:var(--mute);font-size:13px;margin-bottom:22px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 12px;font-weight:600}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;max-width:1080px;margin:0 auto;padding:28px 16px 48px}
+main>*{grid-column:1/-1;min-width:0}h1{font-size:24px;margin:0 0 4px;letter-spacing:-.01em}
+.mast{margin-bottom:10px}.sub{color:var(--mute);font-size:13px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0 0 12px;font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.full{grid-column:1/-1}@media (min-width:760px){.half{grid-column:span 6}}
+@media (min-width:1360px){main{max-width:min(1480px,calc(100vw - 48px));padding:32px 24px 56px}.lead{grid-column:span 5}.strip{grid-column:span 7}.half,.side{grid-column:span 4}}
+.empty{padding:24px 26px;max-width:760px}.empty h2{text-transform:none;letter-spacing:0;font-size:18px;color:var(--ink);margin:0 0 8px}.empty p{margin:0;color:var(--mute);line-height:1.6;max-width:62ch}code{font-size:12.5px;background:var(--track);color:var(--ink);padding:1px 5px;border-radius:4px}
 .k{font-size:28px;font-weight:650;letter-spacing:-.02em}.kl{color:var(--mute);font-size:12.5px}
 .lead .k{font-size:44px;line-height:1.1;margin:4px 0 2px}.ld{color:var(--mute);font-size:13px}.la{color:var(--mute);font-size:12.5px}
 .scap{display:flex;justify-content:flex-end;color:var(--mute);font-size:12px;margin-bottom:10px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px}.tile+.tile{border-left:1px solid var(--line);padding-left:16px}
 @media (max-width:760px){.tiles{grid-template-columns:1fr}.tile+.tile{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px;margin-top:12px}}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}@media (max-width:760px){.grid2{grid-template-columns:1fr}}
-.full{margin-bottom:12px}
+.full{grid-column:1/-1}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12px;color:var(--mute)}.lg{display:inline-flex;align-items:center;gap:6px}
 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
 .f-Anthropic{background:var(--anthropic);--hc:var(--anthropic)}.f-OpenAI{background:var(--openai);--hc:var(--openai)}.f-Openweight{background:var(--openweight);--hc:var(--openweight)}.f-Google{background:var(--google);--hc:var(--google)}.f-Unknown{background:repeating-linear-gradient(135deg,var(--unknown) 0 3px,transparent 3px 6px),var(--track);--hc:var(--unknown)}.f-Unattributed{background:var(--human);--hc:var(--human)}
 .stack{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--track)}.seg{display:block;height:100%}
 .srow{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:center;margin:8px 0;font-size:12.5px;color:var(--mute)}
-.brow{display:grid;grid-template-columns:minmax(0,190px) 1fr 104px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.brow{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 104px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+@media (max-width:759px){.brow{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px}}
 .blabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.btrack{height:10px;background:var(--track);border-radius:5px;overflow:hidden}
 .bar{display:block;height:100%;background:var(--hc,var(--anthropic));border-radius:5px}.bar2{display:block;height:100%;background:var(--hc,var(--openweight));border-radius:5px}.bar,.bar2{min-width:2px}
-.bval{text-align:right;font-variant-numeric:tabular-nums}.bval em{color:var(--mute);font-style:normal;margin-left:4px}
+.bval{text-align:right;font-variant-numeric:tabular-nums}
+[data-h=other]{--hc:var(--mute)}
+.rn{display:block;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ftab{margin-top:14px}.ftab td:first-child{white-space:nowrap}.ftab .sw{margin-right:8px;border-radius:3px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
-.tw{overflow-x:auto}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:8px 0}.note p:last-child{margin:0}.note summary{cursor:pointer;color:var(--ink)}
+.tw{overflow-x:auto;max-width:100%}.tw table{min-width:640px}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:8px 0}.note p:last-child{margin:0}.note summary{cursor:pointer;color:var(--ink)}
 :root{--h-claude:var(--anthropic);--h-codex:var(--openai);--h-ollamapi:var(--openweight);--h-pi:#4682b4;--h-cursor:#8b5cf6;--h-dsf:#14b8a6;--h-pensi:#f59e0b;--h-unattr:var(--human);--h-x:#c0709a}
 .hs{background:var(--hc,var(--h-x))}
 [data-h=claude]{--hc:var(--h-claude)}[data-h=codex]{--hc:var(--h-codex)}[data-h=ollamapi]{--hc:var(--h-ollamapi)}[data-h=pi]{--hc:var(--h-pi)}[data-h=cursor]{--hc:var(--h-cursor)}[data-h=dsf]{--hc:var(--h-dsf)}[data-h=pensi]{--hc:var(--h-pensi)}[data-h=unattr]{--hc:var(--h-unattr)}[data-h=x]{--hc:var(--h-x)}
@@ -815,40 +910,34 @@ ${
 <button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
 <div class="sub">From the Co-Authored-By lines in your commits. Generated ${gen}.</div></header>${remoteChrome}
-<div class="kpis">
-${leadCard(total, keys, winRange, prevMonth)}
+${
+    total.commits > 0
+      ? `${leadCard(total, keys, winRange, prevMonth)}
 ${stripCard(total, life)}
-</div>
 ${commitsCard(total, keys, partialKey, winRange)}
 <div class="card full wcv">${
-    widgetRow("Month by month", "month-by-month", winRange)
-  }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
+        widgetRow("Month by month", "month-by-month", winRange)
+      }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
 <tbody>${mrows.join("")}</tbody></table></div></div>
-<div class="card full wcv">${
-    widgetRow("Model family share: commits vs lines changed", "family-share", life)
-  }
+<div class="card side wcv">${
+        widgetRow("Model family share: commits vs lines changed", "family-share", life)
+      }
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${
-    stack(total.lines_by_family, total.lines)
-  }</div><div class="legend">${legend}</div></div>
-<div class="grid2">
-<div class="card wcv">${widgetRow("By harness (AI commits)", "by-harness", life)}${
-    bars(total.by_harness, total.ai_commits, 12, "bar", (h) => hKey(h))
-  }</div>
-<div class="card wcv">${widgetRow("Top models (AI commits)", "top-models", life)}${
-    bars(
-      total.by_harness_model,
-      total.ai_commits,
-      12,
-      "bar2",
-      (k) => hKey(k.slice(0, k.indexOf(" ("))),
-    )
-  }</div>
-</div>
+        stack(total.lines_by_family, total.lines)
+      }</div><table class="ftab"><thead><tr><th>Model family</th><th class="n">Share of commits</th><th class="n">Share of lines</th></tr></thead><tbody>${famRows}</tbody></table></div>
+<div class="card half wcv">${
+        widgetRow("By harness (AI commits)", "by-harness", life)
+      }${byHarness}</div>
+<div class="card half wcv">${
+        widgetRow("Top models (AI commits)", "top-models", life)
+      }${topModels}</div>
 <div class="card full wcv">${
-    widgetRow("By repo", "by-repo", life)
-  }<div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
-<tbody>${repoRows.join("")}</tbody></table></div></div>
+        widgetRow("By repo", "by-repo", life)
+      }<div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
+<tbody>${repoRows.join("")}</tbody></table></div></div>`
+      : emptyCard(!!chrome)
+  }
 <details class="note"><summary>Definitions</summary><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
   } lines in one commit (generated files or data). ${lineNote}</p><p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p></details>

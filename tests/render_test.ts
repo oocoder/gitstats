@@ -151,9 +151,26 @@ Deno.test("remote chrome is opt-in; the caveat line is data facts only", () => {
   assertEquals(html.includes("remote-footnote"), false);
 });
 
-Deno.test("legend classes", () => {
-  assertStringIncludes(html, 'class="sw f-Unattributed"');
-  assertStringIncludes(html, 'class="sw f-Openweight"');
+Deno.test("family share card: legend is a table of family, commit share, line share", () => {
+  // Only the families present get a row, in the legend's fixed order.
+  assertStringIncludes(
+    html,
+    '<table class="ftab"><thead><tr><th>Model family</th><th class="n">Share of commits</th><th class="n">Share of lines</th></tr></thead><tbody><tr><td><span class="sw f-Anthropic"></span>Anthropic</td><td class="n">50%</td><td class="n">50%</td></tr><tr><td><span class="sw f-Unattributed"></span>Unattributed</td><td class="n">50%</td><td class="n">50%</td></tr></tbody></table>',
+  );
+  assert(!html.includes('class="sw f-Openweight"'));
+  const mixed = renderHtml({
+    ...total,
+    by_family: { Anthropic: 5, "Open-weight": 3, Google: 1 },
+    ai_commits: 9,
+    by_month: {},
+  }, {});
+  assertStringIncludes(
+    mixed,
+    '<span class="sw f-Anthropic"></span>Anthropic</td><td class="n">50%</td><td class="n">50%</td></tr><tr><td><span class="sw f-Openweight"></span>Open-weight</td><td class="n">30%</td><td class="n">0%</td></tr><tr><td><span class="sw f-Google"></span>Google</td><td class="n">10%</td><td class="n">0%</td></tr><tr><td><span class="sw f-Unattributed"></span>Unattributed</td><td class="n">10%</td><td class="n">50%</td>',
+  );
+  // The two stacked bars stay, each segment with its own tooltip.
+  assertStringIncludes(html, '<div class="srow"><span>Commits</span><div class="stack">');
+  assertStringIncludes(html, 'title="Anthropic: 5 (50%)"');
 });
 
 Deno.test("month chart column", () => {
@@ -259,9 +276,17 @@ Deno.test("month chart pct uses month_detail, not the by_month family sum", () =
   assertStringIncludes(h, "Unattributed <em>5</em>");
 });
 
-Deno.test("repo table escapes names and sorts by commits", () => {
-  assertStringIncludes(html, "<td>a&amp;b&lt;c</td>");
-  assert(html.indexOf("a&amp;b") < html.indexOf("<td>plain</td>"));
+Deno.test("repo table escapes names, sorts by commits, truncates long names", () => {
+  // The full name is in the title; the cell text truncates with an ellipsis.
+  assertStringIncludes(html, '<td><span class="rn" title="a&amp;b&lt;c">a&amp;b&lt;c</span></td>');
+  assertStringIncludes(
+    style,
+    ".rn{display:block;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  );
+  assert(
+    html.indexOf('title="a&amp;b&lt;c"') <
+      html.indexOf('<span class="rn" title="plain">plain</span>'),
+  );
 });
 
 Deno.test("monthly card: title, window label, legend counts, columns, data-h", () => {
@@ -339,8 +364,8 @@ Deno.test("every card states its window on screen", () => {
   assertEq(html.split('<span class="win">').length - 1, 6);
 });
 
-Deno.test("no commits: dashes, never 0, 0% or n/a", () => {
-  const z = renderHtml({
+Deno.test("no commits: one empty card, no lead, strip, charts, tables or dashes read 0", () => {
+  const zero: Totals = {
     ...mk(0, 0),
     repos: 0,
     ai_pct: NaN,
@@ -348,27 +373,62 @@ Deno.test("no commits: dashes, never 0, 0% or n/a", () => {
     ai_lines: 0,
     ai_lines_pct: NaN,
     by_harness: {},
+    by_harness_model: {},
     by_month: {},
     month_detail: {},
-  }, {});
-  // Lead figure and every tile read a dash; neither lead line is drawn.
-  assert(
-    /<div class="card lead" title="[^"]*: no commits\. 12 months before: no commits\."><div class="kl">AI-assisted by commits, [^<]+<\/div><div class="k">–<\/div><\/div>/
-      .test(
-        z,
-      ),
-  );
+  };
+  const z = renderHtml(zero, {});
+  // One short card: what gitstats reads and the command to run again.
   assertStringIncludes(
     z,
-    '<div class="scap">All time, Dec 2026</div><div class="tiles"><div class="tile"><div class="k">–</div></div><div class="tile"><div class="k">–</div></div><div class="tile"><div class="k">–</div></div></div></div>',
+    '<div class="card empty"><h2>No commits to show yet</h2><p>None matched your authors file so far. gitstats reads the commit history of your local checkouts and counts the commits whose author email matches a pattern in that file. Check the patterns, then run <code>gitstats --local</code> again.</p></div>',
   );
-  assertEquals(z.split('class="ld"').length - 1, 0);
-  assertEquals(z.split('class="la"').length - 1, 0);
-  assert(!z.includes('class="k">0%'));
-  assert(!z.includes('<div class="k">0</div>'));
-  assert(!z.includes("0 lines changed"));
-  assert(!z.includes("across 0 repos"));
-  assert(!z.includes("n/a"));
+  assertEquals(z.split('<div class="card').length - 1, 1);
+  const body = z.slice(z.indexOf("<main>"), z.indexOf("</main>"));
+  for (
+    const gone of [
+      'class="card lead"',
+      'class="card strip"',
+      "hchart",
+      "hmap",
+      ' wcv"',
+      "wbtn",
+      "<table",
+      "legend",
+      'class="tile"',
+      "brow",
+      "share of month",
+    ]
+  ) assertEquals(body.includes(gone), false, gone);
+  // Definitions still close the page; the header and subtitle stay.
+  assertStringIncludes(z, '<details class="note"><summary>Definitions</summary>');
+  assert(z.indexOf("</details>") > z.indexOf('class="card empty"'));
+  assertStringIncludes(
+    z,
+    '<div class="sub">From the Co-Authored-By lines in your commits. Generated ',
+  );
+  // GitHub mode also names the sign-in and the plain command.
+  const remote = renderHtml(zero, {}, {});
+  assertStringIncludes(
+    remote,
+    "gitstats reads the commit history of your GitHub repositories over the network",
+  );
+  assertStringIncludes(
+    remote,
+    "Check the patterns, sign in with gh or set GITHUB_TOKEN, then run <code>gitstats</code> again.",
+  );
+  assertEquals(remote.split('<div class="card').length - 1, 1);
+  // Nothing reads as a zero or a missing value.
+  for (
+    const bad of [
+      'class="k">0%',
+      '<div class="k">0</div>',
+      "0 lines changed",
+      "across 0 repos",
+      "n/a",
+      "NaN",
+    ]
+  ) assertEquals(z.includes(bad), false, bad);
 });
 
 Deno.test("the generation month is marked partial, others are not", () => {
@@ -402,13 +462,197 @@ Deno.test("singular commit wording", () => {
   assertStringIncludes(h1, "2026-12 · Claude: 1 commit (100%)");
 });
 
-Deno.test("bars carry their harness color; small shares read <1%", () => {
-  assertStringIncludes(html, '<div class="brow" data-h="claude">');
-  assertStringIncludes(html, "background:var(--hc,var(--anthropic))");
+Deno.test("ranked cards: bars scale to the top value; name and count on the row, share in its tooltip", () => {
+  assertStringIncludes(
+    html,
+    '<div class="brow" data-h="claude" title="Claude: 5 commits, 100% of AI-assisted commits"><span class="blabel">Claude</span><span class="btrack"><span class="bar" style="width:100.0%"></span></span><span class="bval">5</span></div>',
+  );
+  // Unattributed is its own neutral row, scaled against the same top value.
+  assertStringIncludes(
+    html,
+    '<div class="brow" data-h="unattr" title="Unattributed: 5 commits, 50% of all commits"><span class="blabel">Unattributed</span><span class="btrack"><span class="bar" style="width:100.0%"></span></span><span class="bval">5</span></div>',
+  );
+  // A model row keeps its harness colour; the bar is the harness's.
+  assertStringIncludes(
+    html,
+    '<div class="brow" data-h="claude" title="Claude (opus 5.5): 5 commits, 100% of AI-assisted commits"><span class="blabel">Claude (opus 5.5)</span><span class="btrack"><span class="bar2" style="width:100.0%"></span>',
+  );
+  assertStringIncludes(style, "background:var(--hc,var(--anthropic))");
+  assertStringIncludes(style, "background:var(--hc,var(--openweight))");
+  // The largest value fills the track; the rest follow it.
+  const scaled = renderHtml({
+    ...total,
+    by_harness: { Claude: 8, Codex: 4 },
+    ai_commits: 12,
+  }, {});
+  assertStringIncludes(
+    scaled,
+    '<span class="bar" style="width:100.0%"></span></span><span class="bval">8</span>',
+  );
+  assertStringIncludes(
+    scaled,
+    'title="Codex: 4 commits, 33% of AI-assisted commits"><span class="blabel">Codex</span><span class="btrack"><span class="bar" style="width:50.0%"></span></span><span class="bval">4</span>',
+  );
+  // The old inline share is gone from the value cell.
+  assert(!/bval">[^<]*<em>/.test(html));
+  // Small shares read <1%, in the tooltip.
   const t3: Totals = { ...total, by_harness: { Claude: 1 }, ai_commits: 300 };
   const h3 = renderHtml(t3, { plain: mk(2, 1) });
-  assertStringIncludes(h3, "<em><1%</em>");
+  assertStringIncludes(h3, 'title="Claude: 1 commit, &lt;1% of AI-assisted commits"');
   assert(!h3.includes("<em>0%</em>"));
+});
+
+const harnessCard = (h: string): string =>
+  h.slice(h.indexOf("wt-by-harness"), h.indexOf("wt-top-models"));
+const rowNames = (card: string): string[] =>
+  [...card.matchAll(/<span class="blabel">(.*?)<\/span>/g)].map((m) => m[1]);
+
+Deno.test("ranked cards: past six harnesses the rest fold into one grey Other row; Unattributed stays apart", () => {
+  const seven = {
+    Claude: 50,
+    Codex: 40,
+    "Ollama/PI": 30,
+    PI: 20,
+    Cursor: 10,
+    DSF: 5,
+    "pensi-agent": 1,
+  };
+  const many = harnessCard(
+    renderHtml({ ...total, by_harness: seven, ai_commits: 156, commits: 200 }, {}),
+  );
+  // Five named rows, then Other with the sum of the two that follow.
+  assertEquals(rowNames(many), [
+    "Claude",
+    "Codex",
+    "Ollama/PI",
+    "PI",
+    "Cursor",
+    "Other (2 harnesses)",
+    "Unattributed",
+  ]);
+  assertStringIncludes(
+    many,
+    '<div class="brow" data-h="other" title="Other, DSF 5 · pensi-agent 1: 6 commits, 4% of AI-assisted commits"><span class="blabel">Other (2 harnesses)</span><span class="btrack"><span class="bar" style="width:12.0%"></span></span><span class="bval">6</span></div>',
+  );
+  assert(!many.includes('<span class="blabel">DSF'));
+  assertStringIncludes(style, "[data-h=other]{--hc:var(--mute)}");
+  // Six or fewer: every harness keeps its own row and colour, no Other.
+  const { "pensi-agent": _drop, ...six } = seven;
+  const few = harnessCard(
+    renderHtml({ ...total, by_harness: six, ai_commits: 155, commits: 200 }, {}),
+  );
+  assertEquals(rowNames(few), [
+    "Claude",
+    "Codex",
+    "Ollama/PI",
+    "PI",
+    "Cursor",
+    "DSF",
+    "Unattributed",
+  ]);
+  assert(!few.includes("Other ("));
+  assertStringIncludes(
+    few,
+    '<span class="blabel">DSF</span><span class="btrack"><span class="bar" style="width:10.0%">',
+  );
+  // Unattributed never counts toward the six: with it leading all time the
+  // card still names six harnesses and keeps it as the last, neutral row.
+  const unattr = harnessCard(
+    renderHtml({
+      ...total,
+      commits: 1000,
+      ai_commits: 155,
+      by_harness: { ...six, Unattributed: 900 },
+    }, {}),
+  );
+  assertEquals(rowNames(unattr), [
+    "Claude",
+    "Codex",
+    "Ollama/PI",
+    "PI",
+    "Cursor",
+    "DSF",
+    "Unattributed",
+  ]);
+  assertStringIncludes(
+    unattr,
+    'data-h="unattr" title="Unattributed: 845 commits, 84% of all commits"',
+  );
+  assert(!unattr.includes("Other ("));
+  // Top models fold the same way, by model.
+  const top = renderHtml({
+    ...total,
+    by_harness_model: {
+      "Claude (opus 5.5)": 50,
+      "Claude (opus 4.6)": 40,
+      "Codex (gpt-6.2)": 30,
+      "Codex (gpt-5)": 20,
+      "Ollama/PI (glm-5.3)": 10,
+      "Ollama/PI (deepseek)": 5,
+      "PI (glm-5.4)": 1,
+    },
+    ai_commits: 156,
+  }, {});
+  const topCard = top.slice(top.indexOf("wt-top-models"), top.indexOf("wt-by-repo"));
+  assertEquals(rowNames(topCard).slice(0, 6), [
+    "Claude (opus 5.5)",
+    "Claude (opus 4.6)",
+    "Codex (gpt-6.2)",
+    "Codex (gpt-5)",
+    "Ollama/PI (glm-5.3)",
+    "Other (2 models)",
+  ]);
+  assertStringIncludes(
+    topCard,
+    'data-h="other" title="Other, Ollama/PI (deepseek) 5 · PI (glm-5.4) 1: 6 commits, 4% of AI-assisted commits"><span class="blabel">Other (2 models)</span><span class="btrack"><span class="bar2" style="width:12.0%">',
+  );
+});
+
+Deno.test("month table: exactly the chart window, newest first, a dash row for an empty month", () => {
+  const rows = (h: string): string[] => {
+    const card = h.slice(h.indexOf("wt-month-by-month"), h.indexOf("wt-family-share"));
+    return [...card.slice(card.indexOf("<tbody>")).matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => m[1]);
+  };
+  // The window is Jul to Dec 2026; only Dec has commits.
+  const r = rows(html);
+  assertEquals(r.length, 6);
+  assert(r[0].startsWith('<td>Dec 2026 <em class="sofar">so far</em></td>'), r[0]);
+  assertEquals(r.slice(1).length, 5);
+  assertEquals(
+    r[5],
+    '<td>Jul 2026</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>–</td>',
+  );
+  // Newest first.
+  assertEquals(
+    r.map((x) => x.slice(4, 12)),
+    ["Dec 2026", "Nov 2026", "Oct 2026", "Sep 2026", "Aug 2026", "Jul 2026"],
+  );
+  // Months older than the window never reach the table; a full year fills
+  // twelve rows even when the data runs twenty months back.
+  // The window follows by_month, the chart's source, as it does for the chart.
+  const year: Totals = {
+    ...total,
+    by_month: {
+      "2025-06": { OpenAI: 9 },
+      "2026-01": { Unattributed: 3 },
+      "2026-12": total.by_month["2026-12"],
+    },
+    month_detail: {
+      ...total.month_detail,
+      "2026-01": { commits: 3, ai: 0, lines: 1, ai_lines: 0, harness: {} },
+      "2025-06": { commits: 9, ai: 9, lines: 1, ai_lines: 1, harness: { Codex: 9 } },
+    },
+  };
+  const y = rows(renderHtml(year, {}));
+  assertEquals(y.length, 12);
+  assertEquals(y.at(-1)?.slice(4, 12), "Jan 2026");
+  assert(!y.join().includes("2025"));
+  // A month with commits and none AI-assisted reads 0%, never a dash; a
+  // month with no commits at all is the dash row.
+  assertStringIncludes(
+    y.at(-1) ?? "",
+    '<td>Jan 2026</td><td class="n">3</td><td class="n">0%</td><td class="n">0%</td>',
+  );
 });
 
 Deno.test("heatmap rows, toggle, shared popover", () => {
@@ -720,6 +964,36 @@ Deno.test("share script writes a Promise-backed ClipboardItem", () => {
   assertStringIncludes(html, "navigator.clipboard.write([new ClipboardItem");
   assertStringIncludes(html, "W*S");
   assertStringIncludes(html, "getComputedStyle(d.documentElement)");
+});
+
+Deno.test("layout: one shared grid, wide screens in columns, phones in one column", () => {
+  // Every card is a child of the one twelve-column grid; nothing can push
+  // it wider than the viewport.
+  assertStringIncludes(
+    style,
+    "main{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;max-width:1080px",
+  );
+  assertStringIncludes(style, "main>*{grid-column:1/-1;min-width:0}");
+  // Two cards side by side from 760 px; the tiles stack up to 760 px.
+  assertStringIncludes(style, "@media (min-width:760px){.half{grid-column:span 6}}");
+  assertStringIncludes(style, "@media (max-width:760px){.tiles{grid-template-columns:1fr}");
+  // Wide screens: the content is capped, the lead takes a narrower column,
+  // the month table and the family table share a row, no card stretches.
+  assertStringIncludes(
+    style,
+    "@media (min-width:1360px){main{max-width:min(1480px,calc(100vw - 48px));padding:32px 24px 56px}.lead{grid-column:span 5}.strip{grid-column:span 7}.half,.side{grid-column:span 4}}",
+  );
+  assert(!style.includes(".kpis"));
+  assert(!style.includes(".grid2"));
+  // Wide tables and the chart scroll inside their own card.
+  assertStringIncludes(style, ".tw{overflow-x:auto;max-width:100%}.tw table{min-width:640px}");
+  assertStringIncludes(style, ".mwrap{overflow-x:auto}");
+  assertEquals(html.split('<div class="tw">').length - 1, 2);
+  // Ranked rows give the track room on a phone.
+  assertStringIncludes(
+    style,
+    "@media (max-width:759px){.brow{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:8px}}",
+  );
 });
 
 const WIDGETS: [string, string][] = [
