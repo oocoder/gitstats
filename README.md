@@ -81,15 +81,30 @@ explains these differences.
 
 The dashboard shows:
 
-- Headline KPIs for AI-assisted work.
+- A lead card with the AI-assisted share of commits over the latest 12 months, its change against
+  the 12 months before, and the all-time share underneath.
+- A strip of three all-time tiles: commits and repos, the AI share of lines changed, and the top
+  harness.
+- One commits-per-month card with a switch between stacked columns by harness and by model family,
+  and a share-of-month toggle on the card. The legend under the chart counts the same months as the
+  columns, and a heatmap of harnesses by month sits beneath it on the same month grid.
+- A month-by-month table covering exactly the same months as the chart.
+- Ranked cards for harnesses and top models, all time, with bars scaled to the card's leader. Up to
+  six entries keep their own rows; anything past that shares one grey Other row.
+- A model family share card, all time, comparing commits with lines changed.
+- A repo table.
+- A fixed colour per harness name, kept from run to run, with grey for the shared Other row, a hatch
+  for Unknown and a neutral colour for Unattributed. Light and dark themes follow your system
+  setting, and the layout adapts to desktop, wide and phone screens.
+- One closed Definitions block at the foot of the page.
 - A hover-only copy button in the header: it puts a summary card image on your clipboard, or
   downloads it where the clipboard is out of reach, ready to paste into a chat.
 - A hover copy button on every widget card as well, pinned to the right end of each heading row: it
   copies that chart or table as an image, with its own title and the months it covers.
-- Commits per month, stacked by model family, over the last year.
-- Harness usage per month, with a counts/share toggle and a harness by month heatmap.
-- A month-by-month table.
-- A repo table.
+
+Every card heading names its window. The chart, its heatmap and the month table cover the last 12
+months, ending at the newest month with commits. <!-- check --> The lead card's change line compares
+those months with the 12 months before them. A number with no data reads a dash.
 
 It is plain HTML with inline CSS and JS, so it works offline and you can open it from disk.
 
