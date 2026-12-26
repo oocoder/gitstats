@@ -108,11 +108,12 @@ on ultrawide screens, one column at phone width.
 Gaps: DSF resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their own
 settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent was
 involved, not that it wrote every line; the image-copy buttons appear on keyboard focus as well as
-on hover; every chart value is in a visually hidden table linked from its chart, since hover
-tooltips do not exist on touch screens and close on Escape and on scroll; per-segment values are not
-yet shown to a sighted keyboard user, who reaches the month table instead; the palette module
-`src/palette.ts`, checked by `tests/palette_test.ts`, is wired in. `/tmp/gs-critique/measure.ts`
-(outside the repo) measures the rendered page in headless Chrome at three widths in both themes.
+on hover; every chart value is in a data table linked from its chart, since hover tooltips do not
+exist on touch screens and close on Escape and on scroll; each chart card carries a "Data table"
+toggle that shows the same table on the card for keyboard and screen magnifier users; the palette
+module `src/palette.ts`, checked by `tests/palette_test.ts`, is wired in.
+`/tmp/gs-critique/measure.ts` (outside the repo) measures the rendered page in headless Chrome at
+three widths in both themes.
 
 ## 5. Developer map
 
@@ -178,10 +179,9 @@ flowchart LR
 - Chart window toggles (3m/6m/1yr): the charts now cap at one year, matching the Month by month
   table. Shorter spans would need a toggle control and re-anchoring the minimum-width padding.
 - Beyond the approved design, the page now names GitHub mode in its subtitle, shows a fade where a
-  chart or table scrolls sideways on a phone, and folds Top models by harness. Still open:
-  per-segment values for a sighted keyboard user (today only the month table and the screen-reader
-  tables carry them). The CLI follows the Command Line Interface Guidelines, which changed exit
-  codes and removed the match-everyone fallback (hence v0.6.0).
+  chart or table scrolls sideways on a phone, and folds Top models by harness. Per-segment values
+  are reached through each card's Data table toggle. The CLI follows the Command Line Interface
+  Guidelines, which changed exit codes and removed the match-everyone fallback (hence v0.6.0).
 
 ## Pointers
 
