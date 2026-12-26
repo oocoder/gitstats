@@ -145,8 +145,9 @@ export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
   const hero = commits > 0 ? `${fixed(pctOf, 0)}%` : "–";
   const heroLabel = "AI-assisted, by commits";
   // A weak scale line undermines the hero: show repos only when both numbers carry weight.
+  // With no commits there is no scale to draw: empty, never "0 commits".
   const weak = commits < 10 || total.repos < 2;
-  const scale = `${group(commits)} commit${s(commits)}` +
+  const scale = commits <= 0 ? "" : `${group(commits)} commit${s(commits)}` +
     (weak ? "" : ` · ${group(total.repos)} repos`);
   const ranked = Object.entries(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
   const topLine = ranked.length && total.ai_commits > 0
@@ -155,7 +156,7 @@ export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
   const linesPct = Number.isFinite(total.ai_lines_pct) ? total.ai_lines_pct : 0;
   const linesLine = total.lines > 0
     ? `${group(total.lines)} line${s(total.lines)} changed, ${fixed(linesPct, 0)}% AI-assisted`
-    : "0 lines changed";
+    : "–";
   const segments: ShareSegment[] = [];
   if (commits > 0) {
     const add = (label: string, v: number, color: string): void => {
@@ -168,7 +169,9 @@ export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
     if (b) add(b[0], b[1], harnessColor(hKey(b[0])));
     add("Other", Math.max(0, total.ai_commits - (a?.[1] ?? 0) - (b?.[1] ?? 0)), "--unknown");
   }
-  const alt = `Share card. ${hero} ${heroLabel}. ${scale}. ${topLine}. ${linesLine}.`;
+  const alt = `Share card. ${
+    [`${hero} ${heroLabel}`, scale, topLine, linesLine].filter((t) => t && t !== "–").join(". ")
+  }.`;
   return {
     brand: "GITSTATS",
     hero,
@@ -212,6 +215,108 @@ function widgetRow(heading: string, file: string, range: string): string {
   return `<div class="hh">${widgetHead(heading, file)}${windowLabel(range)}${
     widgetButton(heading, file, range)
   }</div>`;
+}
+
+/** "54%" from counts, rounded like the KPIs; a dash with no base. */
+const share = (n: number, d: number): string => d > 0 ? `${fixed(100 * n / d, 0)}%` : "–";
+
+/** A period's commits: [all, AI-assisted] over its month keys. */
+function tally(
+  md: Totals["month_detail"],
+  ks: string[],
+): [number, number] {
+  return ks.reduce<[number, number]>(
+    ([c, a], k) => [c + (md[k]?.commits ?? 0), a + (md[k]?.ai ?? 0)],
+    [0, 0],
+  );
+}
+
+/** Lead card: the window's AI share by commits at display size, its change
+against the twelve months before the window, then the all-time share. The
+comparison needs five commits on each side to be worth an arrow; otherwise
+it states the earlier share, and with no earlier commits it says nothing.
+A window with no commits is a dash with no lines. The card's tooltip holds
+the counts behind both periods. */
+function leadCard(
+  total: Totals,
+  keys: string[],
+  winRange: string,
+  prevMonth: (k: string) => string,
+): string {
+  const md = total.month_detail;
+  const before: string[] = [];
+  if (keys.length) {
+    let k = prevMonth(keys[0]);
+    while (before.length < 12) {
+      before.push(k);
+      k = prevMonth(k);
+    }
+  }
+  const [winAll, winAi] = tally(md, keys);
+  const [beforeAll, beforeAi] = tally(md, before);
+  const winShare = share(winAi, winAll);
+  const beforeShare = share(beforeAi, beforeAll);
+  let change = "";
+  if (winAll > 0 && beforeAll > 0) {
+    if (winAll < 5 || beforeAll < 5) {
+      change = `${beforeShare} in the 12 months before`;
+    } else {
+      const d = Number(winShare.slice(0, -1)) - Number(beforeShare.slice(0, -1));
+      change = d > 0
+        ? `↑ up ${d} point${s(d)} against the 12 months before`
+        : d < 0
+        ? `↓ down ${-d} point${s(-d)} against the 12 months before`
+        : "→ level with the 12 months before";
+    }
+  }
+  const counts = (a: number, ai: number, pct: string): string =>
+    a > 0 ? `${group(ai)} of ${group(a)} commits AI-assisted (${pct})` : "no commits";
+  const tip = `${winRange || "Window"}: ${counts(winAll, winAi, winShare)}. 12 months before: ${
+    counts(beforeAll, beforeAi, beforeShare)
+  }.`;
+  const lines = winAll > 0
+    ? `${change ? `<div class="ld">${change}</div>` : ""}${
+      total.commits > 0
+        ? `<div class="la">${share(total.ai_commits, total.commits)} all time</div>`
+        : ""
+    }`
+    : "";
+  return `<div class="card lead" title="${esc(tip)}"><div class="kl">AI-assisted by commits, ${
+    esc(winRange)
+  }</div><div class="k">${winShare}</div>${lines}</div>`;
+}
+
+/** The strip: three all-time tiles in one card, divided by hairlines. A
+missing figure is a dash with no sub-line, never a zero. Unattributed is
+not a harness; the runner-up is named when it is within 3 points. */
+function stripCard(total: Totals, life: string): string {
+  const ranked = Object.entries(total.by_harness).filter(([h, v]) => h !== UNATTR && v > 0);
+  const [top, next] = ranked;
+  const close = top && next && total.ai_commits > 0 &&
+    100 * (top[1] - next[1]) / total.ai_commits <= 3;
+  const harnessSub = !top
+    ? ""
+    : `${group(top[1])} of ${group(total.ai_commits)} AI-assisted commits${
+      close ? `, ${esc(next[0])} ${group(next[1])}` : ""
+    }`;
+  const harnessTip = ranked.slice(0, 3).map(([h, v]) => `${h} ${group(v)}`).join(" · ");
+  const tile = (value: string, sub: string, tip?: string): string =>
+    `<div class="tile"${tip ? ` title="${esc(tip)}"` : ""}><div class="k">${value}</div>${
+      sub ? `<div class="kl">${sub}</div>` : ""
+    }</div>`;
+  return `<div class="card strip"><div class="scap">All time, ${
+    esc(life)
+  }</div><div class="tiles">${
+    tile(
+      total.commits > 0 ? group(total.commits) : "–",
+      total.commits > 0 ? `across ${group(total.repos)} repos` : "",
+    )
+  }${
+    tile(
+      share(total.ai_lines, total.lines),
+      total.lines > 0 ? `${group(total.ai_lines)} of ${group(total.lines)} lines changed` : "",
+    )
+  }${tile(top ? esc(top[0]) : "–", harnessSub, harnessTip)}</div></div>`;
 }
 
 /** "2026-01" -> "Jan 2026". */
@@ -406,7 +511,7 @@ return cv};
 let tm;const say=(btn,t)=>{m.style.left="0px";m.textContent=t;const r=btn.getBoundingClientRect();m.style.left=Math.max(4,r.right-m.offsetWidth)+scrollX+"px";m.style.top=r.bottom+6+scrollY+"px";clearTimeout(tm);tm=setTimeout(()=>{m.textContent=""},6000)};
 const OK="Chart image copied. Paste it anywhere.",NO="Could not copy or download. Try again, or take a screenshot.";
 const dl=(blob,name)=>{const u=URL.createObjectURL(blob),a=d.createElement("a");a.href=u;a.download=name;d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
-const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
+const exportCard=(card,b)=>{const t=traceCard(card,{skip:".hh,h2,.wbtn,.note,details"});const S=2,q=v=>parseFloat(v)||0,h2=card.querySelector("h2");if(!t||!h2)throw new Error("card");
 const hs=card.querySelector("#hshare"),suf=hs&&hs.checked?" · share of month":"";const tw=t.width/S,th=t.height/S,hc=getComputedStyle(h2),v=getComputedStyle(d.documentElement),tok=n=>v.getPropertyValue(n).trim(),m=20,tB=52,fB=34,fw=tw+m*2,fh=tB+th+fB+m,c2=d.createElement("canvas");c2.width=Math.round(fw*S);c2.height=Math.round(fh*S);const g=c2.getContext("2d");if(!g)throw new Error("canvas");g.scale(S,S);g.textBaseline="alphabetic";
 g.fillStyle=tok("--card");g.beginPath();g.roundRect(0,0,fw,fh,12);g.fill();
 const fam=hc.fontFamily,fs=30,ls=q(hc.letterSpacing)*(fs/(q(hc.fontSize)||13));let head=(b.dataset.head||"").trim();if(hc.textTransform==="uppercase")head=head.toUpperCase();const cw=fw-m*2;
@@ -460,7 +565,9 @@ export function renderHtml(
   // The generation month, when the window ends on it, is still filling up.
   const partialKey = end === `${now.getFullYear()}-${pad2(now.getMonth() + 1)}` ? end : "";
   const winRange = monthSpan(keys);
-  const lifeRange = monthSpan(Object.keys(total.month_detail));
+  // All-time caption: the months in month_detail, else the generation month.
+  const life = monthSpan(Object.keys(total.month_detail)) ||
+    monthRange(Object.keys(total.month_detail), now);
   const months = keys.map((
     k,
   ): [string, Record<string, number>] => [k, bm[k] ?? {}]);
@@ -502,8 +609,6 @@ export function renderHtml(
           stack(fc, r.commits)
         }</td></tr>`;
     });
-  const topH: [string, number] = Object.entries(total.by_harness)[0] ??
-    ["n/a", 0];
   const mrows = Object.entries(total.month_detail).slice(-12).reverse().map(
     ([k, d]) => {
       const c = d.commits, ai = d.ai, mine = c - ai;
@@ -550,6 +655,10 @@ main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;mar
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .k{font-size:28px;font-weight:650;letter-spacing:-.02em}.kl{color:var(--mute);font-size:12.5px}
+.lead .k{font-size:44px;line-height:1.1;margin:4px 0 2px}.ld{color:var(--mute);font-size:13px}.la{color:var(--mute);font-size:12.5px}
+.scap{display:flex;justify-content:flex-end;color:var(--mute);font-size:12px;margin-bottom:10px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px}.tile+.tile{border-left:1px solid var(--line);padding-left:16px}
+@media (max-width:760px){.tiles{grid-template-columns:1fr}.tile+.tile{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px;margin-top:12px}}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}@media (max-width:760px){.grid2{grid-template-columns:1fr}}
 .full{margin-bottom:12px}
 .chart{display:flex;align-items:flex-end;gap:6px;height:200px;padding-top:8px;overflow-x:auto}
@@ -568,7 +677,7 @@ main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;mar
 .bval{text-align:right;font-variant-numeric:tabular-nums}.bval em{color:var(--mute);font-style:normal;margin-left:4px}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.sc{width:28%}
-.tw{overflow-x:auto}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:0 0 8px}.note p:last-child{margin:0}
+.tw{overflow-x:auto}.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}.note p{margin:8px 0}.note p:last-child{margin:0}.note summary{cursor:pointer;color:var(--ink)}
 :root{--h-claude:var(--anthropic);--h-codex:var(--openai);--h-ollamapi:var(--openweight);--h-pi:#4682b4;--h-cursor:#8b5cf6;--h-dsf:#14b8a6;--h-pensi:#f59e0b;--h-unattr:var(--human);--h-x:#c0709a}
 .hs{background:var(--hc,var(--h-x))}
 [data-h=claude]{--hc:var(--h-claude)}[data-h=codex]{--hc:var(--h-codex)}[data-h=ollamapi]{--hc:var(--h-ollamapi)}[data-h=pi]{--hc:var(--h-pi)}[data-h=cursor]{--hc:var(--h-cursor)}[data-h=dsf]{--hc:var(--h-dsf)}[data-h=pensi]{--hc:var(--h-pensi)}[data-h=unattr]{--hc:var(--h-unattr)}[data-h=x]{--hc:var(--h-x)}
@@ -616,24 +725,10 @@ ${
 <header class="mast"><h1>AI Contribution</h1>
 <button id="sharebtn" type="button" class="sharebtn" hidden aria-label="Copy summary image" title="Copy summary image">${COPY_ICON}</button>
 <div id="sharemsg" class="sharemsg" role="status" aria-live="polite"></div>
-<div class="sub">Your commits, grouped by the <code>Co-Authored-By: &lt;harness&gt; (&lt;model&gt;)</code> line each one carries. A harness is the agent tool the line names: Claude, Codex, pi. Generated ${gen}.</div></header>${remoteChrome}
+<div class="sub">From the Co-Authored-By lines in your commits. Generated ${gen}.</div></header>${remoteChrome}
 <div class="kpis">
-<div class="card"><div class="k">${
-    group(total.commits)
-  }</div><div class="kl">commits across ${total.repos} repos</div></div>
-<div class="card"><div class="k">${
-    total.commits ? `${fixed(total.ai_pct, 0)}%` : "–"
-  }</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)} commits)</div></div>
-<div class="card"><div class="k">${
-    total.commits ? `${fixed(total.ai_lines_pct, 0)}%` : "–"
-  }</div><div class="kl">AI-assisted, by lines changed (${group(total.ai_lines)} of ${
-    group(total.lines)
-  } lines)</div></div>
-<div class="card"><div class="k">${
-    total.ai_commits ? esc(topH[0]) : "–"
-  }</div><div class="kl">top harness · ${
-    pc(topH[1], total.ai_commits)
-  } of AI-assisted commits</div></div>
+${leadCard(total, keys, winRange, prevMonth)}
+${stripCard(total, life)}
 </div>
 <div class="card full wcv">${
     widgetRow("Commits per month by model family", "family-by-month", winRange)
@@ -642,21 +737,19 @@ ${harnessCards(total, keys, partialKey)}
 <div class="card full wcv">${
     widgetRow("Month by month", "month-by-month", winRange)
   }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
-<tbody>${mrows.join("")}</tbody></table></div>
-<div class="note" style="margin-top:12px"><p><b>What the columns are.</b></p><p>AI by commits is the share of commits carrying an AI co-author line. AI by lines is the share of changed lines carried by those commits.
-</p><p>Attributed means a recognized Co-Authored-By line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility reports what commit trailers say. It does not guess.</p></div></div>
+<tbody>${mrows.join("")}</tbody></table></div></div>
 <div class="card full wcv">${
-    widgetRow("Model family share: commits vs lines changed", "family-share", lifeRange)
+    widgetRow("Model family share: commits vs lines changed", "family-share", life)
   }
 <div class="srow"><span>Commits</span>${stack(famCommits, total.commits)}</div>
 <div class="srow"><span>Lines changed</span>${
     stack(total.lines_by_family, total.lines)
   }</div><div class="legend">${legend}</div></div>
 <div class="grid2">
-<div class="card wcv">${widgetRow("By harness (AI commits)", "by-harness", lifeRange)}${
+<div class="card wcv">${widgetRow("By harness (AI commits)", "by-harness", life)}${
     bars(total.by_harness, total.ai_commits, 12, "bar", (h) => hKey(h))
   }</div>
-<div class="card wcv">${widgetRow("Top models (AI commits)", "top-models", lifeRange)}${
+<div class="card wcv">${widgetRow("Top models (AI commits)", "top-models", life)}${
     bars(
       total.by_harness_model,
       total.ai_commits,
@@ -667,12 +760,12 @@ ${harnessCards(total, keys, partialKey)}
   }</div>
 </div>
 <div class="card full wcv">${
-    widgetRow("By repo", "by-repo", lifeRange)
+    widgetRow("By repo", "by-repo", life)
   }<div class="tw"><table><thead><tr><th>Repo</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th>Top harness</th><th>Model family mix</th></tr></thead>
 <tbody>${repoRows.join("")}</tbody></table></div></div>
-<div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
+<details class="note"><summary>Definitions</summary><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
-  } lines in one commit (generated files or data). ${lineNote}</p><p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p></div>
+  } lines in one commit (generated files or data). ${lineNote}</p><p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p></details>
 </main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
     JSON.stringify(shareCardData(total, now)).replaceAll("<", "\\u003c")
   }</script><script>${SHARE_SCRIPT}</script><script>${WIDGET_SCRIPT}</script></body></html>`;

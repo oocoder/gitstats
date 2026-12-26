@@ -31,13 +31,107 @@ const html = renderHtml(
   { "a&b<c": mk(10, 5), plain: mk(2, 1) },
 );
 
-Deno.test("title and KPIs escaping; the page names no folders", () => {
+Deno.test("headline escapes harness names; the page names no folders", () => {
   assertStringIncludes(html, "<title>AI Contribution</title>");
-  assertStringIncludes(html, '<div class="kl">commits across 2 repos</div>');
-  assertStringIncludes(html, '<div class="k">50%</div>');
-  assertStringIncludes(html, "by lines changed (500 of 1,000 lines)");
+  assertStringIncludes(html, "across 2 repos");
   // The scan scope must never reach the page.
   assert(!html.includes("~/"));
+});
+
+Deno.test("lead card: window share from month_detail, change line, all-time line, tooltip", () => {
+  // Window Jul to Dec 2026 holds the one fixture month: 5 of 10.
+  assertStringIncludes(
+    html,
+    '<div class="kl">AI-assisted by commits, Jul 2026 - Dec 2026</div><div class="k">50%</div><div class="la">50% all time</div></div>',
+  );
+  assertStringIncludes(
+    html,
+    '<div class="card lead" title="Jul 2026 - Dec 2026: 5 of 10 commits AI-assisted (50%). 12 months before: no commits.">',
+  );
+  // No commits in the twelve months before: no change line at all.
+  assertEquals(html.split('class="ld"').length - 1, 0);
+  assertStringIncludes(style, ".lead .k{font-size:44px");
+
+  const md = (commits: number, ai: number) => ({
+    commits,
+    ai,
+    lines: 1,
+    ai_lines: 0,
+    harness: { Claude: ai },
+  });
+  const and = (before: Record<string, ReturnType<typeof md>>): string =>
+    renderHtml({ ...total, month_detail: { ...before, ...total.month_detail } }, {});
+  // The twelve months before the window are 2025-07 to 2026-06; the 4 and
+  // 20 commit months fall in it, a 99 commit month just outside does not.
+  const up = and({ "2025-07": md(20, 8), "2026-06": md(4, 2), "2025-06": md(99, 0) });
+  assertStringIncludes(
+    up,
+    '12 months before: 10 of 24 commits AI-assisted (42%)."><div class="kl">',
+  );
+  assertStringIncludes(
+    up,
+    '<div class="ld">↑ up 8 points against the 12 months before</div><div class="la">50% all time</div>',
+  );
+  const down = and({ "2025-07": md(20, 16) });
+  assertStringIncludes(
+    down,
+    '<div class="ld">↓ down 30 points against the 12 months before</div>',
+  );
+  assertStringIncludes(
+    and({ "2025-07": md(20, 10) }),
+    '<div class="ld">→ level with the 12 months before</div>',
+  );
+  // Fewer than five commits on either side: the earlier share, neutrally.
+  assertStringIncludes(
+    and({ "2025-07": md(4, 2) }),
+    '<div class="ld">50% in the 12 months before</div>',
+  );
+  const few = renderHtml({
+    ...total,
+    month_detail: { "2026-12": md(3, 1) },
+  }, {});
+  assertStringIncludes(
+    few,
+    '<div class="card lead" title="Jul 2026 - Dec 2026: 1 of 3 commits AI-assisted (33%). 12 months before: no commits.">',
+  );
+  assertStringIncludes(few, '<div class="k">33%</div><div class="la">50% all time</div></div>');
+  // The window's share comes from month_detail, never from ai_pct.
+  const stale = renderHtml({ ...total, ai_pct: 99, month_detail: { "2026-12": md(10, 2) } }, {});
+  assertStringIncludes(stale, '<div class="k">20%</div><div class="la">');
+});
+
+Deno.test("strip: three tiles in one card, caption, runner-up, dashes", () => {
+  assertStringIncludes(
+    html,
+    '<div class="card strip"><div class="scap">All time, Dec 2026</div><div class="tiles"><div class="tile"><div class="k">10</div><div class="kl">across 2 repos</div></div><div class="tile"><div class="k">50%</div><div class="kl">500 of 1,000 lines changed</div></div><div class="tile" title="Claude 5"><div class="k">Claude</div><div class="kl">5 of 5 AI-assisted commits</div></div></div></div>',
+  );
+  assertStringIncludes(style, ".tile+.tile{border-left:1px solid var(--line)");
+  assertEquals((html.match(/<div class="tile[" ]/g) ?? []).length, 3);
+  // Lines tile prints AI lines of all lines, even when the pct field disagrees.
+  const lines = renderHtml({ ...total, ai_lines: 250, ai_lines_pct: 90 }, {});
+  assertStringIncludes(lines, '<div class="kl">250 of 1,000 lines changed</div>');
+  // Runner-up within 3 points is named; the tooltip lists the top three.
+  const two = renderHtml({
+    ...total,
+    ai_commits: 839,
+    by_harness: { Claude: 189, Codex: 170, Cursor: 480 },
+  }, {});
+  assertStringIncludes(
+    two,
+    '<div class="tile" title="Claude 189 · Codex 170 · Cursor 480"><div class="k">Claude</div><div class="kl">189 of 839 AI-assisted commits, Codex 170</div></div>',
+  );
+  // Unattributed is the most common label here, but never a harness.
+  const unattr = renderHtml({
+    ...total,
+    by_harness: { Unattributed: 900, Claude: 100 },
+    ai_commits: 100,
+  }, {});
+  assertStringIncludes(
+    unattr,
+    '<div class="tile" title="Claude 100"><div class="k">Claude</div><div class="kl">100 of 100 AI-assisted commits</div></div>',
+  );
+  // Caption falls back to the generation month when there is no life range.
+  assertStringIncludes(html, '<div class="scap">All time, Dec 2026</div>');
 });
 
 Deno.test("remote chrome is opt-in; the caveat line is data facts only", () => {
@@ -185,7 +279,7 @@ Deno.test("heatmap tiers scale to the window's largest cell", () => {
 Deno.test("Unattributed is never a top harness", () => {
   assertStringIncludes(html, "<td>Claude 50%</td>");
   assert(!html.includes("<td>Unattributed"));
-  assertStringIncludes(html, '<div class="k">Claude</div>');
+  assertStringIncludes(html, '<div class="tile" title="Claude 5"><div class="k">Claude</div>');
 });
 
 Deno.test("every card states its window on screen", () => {
@@ -195,18 +289,35 @@ Deno.test("every card states its window on screen", () => {
   assertEq(html.split('<span class="win">').length - 1, 7);
 });
 
-Deno.test("no commits: dashes, never 0% or n/a", () => {
+Deno.test("no commits: dashes, never 0, 0% or n/a", () => {
   const z = renderHtml({
     ...mk(0, 0),
     repos: 0,
     ai_pct: NaN,
+    lines: 0,
+    ai_lines: 0,
     ai_lines_pct: NaN,
     by_harness: {},
     by_month: {},
     month_detail: {},
   }, {});
-  assertStringIncludes(z, '<div class="k">–</div>');
+  // Lead figure and every tile read a dash; neither lead line is drawn.
+  assert(
+    /<div class="card lead" title="[^"]*: no commits\. 12 months before: no commits\."><div class="kl">AI-assisted by commits, [^<]+<\/div><div class="k">–<\/div><\/div>/
+      .test(
+        z,
+      ),
+  );
+  assertStringIncludes(
+    z,
+    '<div class="scap">All time, Dec 2026</div><div class="tiles"><div class="tile"><div class="k">–</div></div><div class="tile"><div class="k">–</div></div><div class="tile"><div class="k">–</div></div></div></div>',
+  );
+  assertEquals(z.split('class="ld"').length - 1, 0);
+  assertEquals(z.split('class="la"').length - 1, 0);
   assert(!z.includes('class="k">0%'));
+  assert(!z.includes('<div class="k">0</div>'));
+  assert(!z.includes("0 lines changed"));
+  assert(!z.includes("across 0 repos"));
   assert(!z.includes("n/a"));
 });
 
@@ -328,8 +439,11 @@ Deno.test("shareCardData: zero commits never shows NaN or n/a", () => {
   };
   const c = shareCardData(z, when);
   assertEquals(c.hero, "–");
-  assertEquals(c.scale, "0 commits");
-  assertEquals(c.linesLine, "0 lines changed");
+  // No commits: the scale line is omitted and the lines line is a dash.
+  assertEquals(c.scale, "");
+  assertEquals(c.linesLine, "–");
+  assertEquals(c.topLine, "No AI-assisted commits yet");
+  assertEquals(c.alt, "Share card. – AI-assisted, by commits. No AI-assisted commits yet.");
   assertEquals(c.segments.length, 0);
   assertEquals(c.footer, "Dec 2026 · gitstats");
   assert(!/NaN|n\/a|undefined/.test(JSON.stringify(c)));
@@ -341,8 +455,39 @@ Deno.test("header copy button and status region markup", () => {
   assertStringIncludes(html, 'class="sharebtn" hidden');
   assertStringIncludes(html, 'role="status" aria-live="polite"');
   assertStringIncludes(html, "<h1>AI Contribution</h1>");
-  assertStringIncludes(html, "Your commits, grouped by the");
+  assertStringIncludes(
+    html,
+    '<div class="sub">From the Co-Authored-By lines in your commits. Generated ',
+  );
+  assert(/Generated \d{4}-\d{2}-\d{2} \d{2}:\d{2}\.<\/div>/.test(html));
+  assertEquals(html.split("Generated ").length - 1, 1);
+  assert(!html.includes("Your commits, grouped by the"));
   assert(!html.includes('<section class="card full share"'));
+});
+
+Deno.test("one closed Definitions block; no note under the month table", () => {
+  assertEquals(html.split('<details class="note">').length - 1, 1);
+  assertStringIncludes(html, '<details class="note"><summary>Definitions</summary>');
+  assert(!/<details class="note"[^>]*\bopen/.test(html));
+  assert(!html.includes('<div class="note"'));
+  const defs = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
+  assertEquals(defs.split("<p>").length - 1, 3);
+  assertStringIncludes(
+    defs,
+    "<p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p>",
+  );
+  assertStringIncludes(
+    defs,
+    "<p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than 5,000 lines in one commit (generated files or data). </p>",
+  );
+  assertStringIncludes(
+    defs,
+    "<p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p>",
+  );
+  assertEquals(html.split("What the columns are").length - 1, 0);
+  assertEquals(html.split("The utility reports what commit trailers say").length - 1, 0);
+  // It closes the page, after the last card.
+  assert(html.indexOf("</details>") > html.indexOf("wt-by-repo"));
 });
 
 Deno.test("share data blob escapes less-than in harness names", () => {
@@ -378,8 +523,10 @@ Deno.test("exactly the seven widget cards carry the widget marker", () => {
     marked.map((c) => c.match(/<span id="wt-[a-z-]+">(.*?)<\/span>/)?.[1]),
     WIDGETS.map(([h]) => h),
   );
-  // The four KPI cards stay unmarked.
-  assertEquals(cards.length - marked.length, 4);
+  // The lead card and the strip stay unmarked.
+  assertEquals(cards.length - marked.length, 2);
+  assert(/^<div class="card lead"/.test(cards[0]));
+  assert(/^<div class="card strip"/.test(cards[1]));
 });
 
 Deno.test("widget buttons: hidden, labelled, pinned to the row's far right", () => {
@@ -407,12 +554,12 @@ Deno.test("widget buttons: hidden, labelled, pinned to the row's far right", () 
   // never break its position.
   assert(!style.includes(".wa"));
   assert(!style.includes(".twrap"));
-  // The Month by month export skips the reading note.
+  // The Month by month export skips notes, the Definitions block included.
   assertStringIncludes(
     html,
     '<div class="card full wcv"><div class="hh"><h2 aria-labelledby="wt-month-by-month"><span id="wt-month-by-month">Month by month</span></h2>',
   );
-  assert(widgetScript.includes('skip:".hh,h2,.wbtn,.note"'));
+  assert(widgetScript.includes('skip:".hh,h2,.wbtn,.note,details"'));
   // Revealed from the heading row only, never on plot hover.
   assertStringIncludes(
     style,
@@ -435,7 +582,7 @@ Deno.test("tracer script: layout walk, exclusions, strings and copy pipeline", (
       "const S=2",
       "x.scale(S,S)",
       'el.matches(".wbtn,.tgl,#htip")',
-      'traceCard(card,{skip:".hh,h2,.wbtn,.note"})',
+      'traceCard(card,{skip:".hh,h2,.wbtn,.note,details"})',
       '" · share of month"',
       'g.fillText("GITSTATS",m,fy)',
       "drawImage(t,m,tB,tw,th)",
