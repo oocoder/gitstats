@@ -1187,7 +1187,7 @@ ${commitsCard(total, palette, keys, partialKey, winRange)}
         widgetRow("By repo", "by-repo", life)
       }<div class="tw"><table><thead><tr><th scope="col">Repo</th><th class="n" scope="col">Commits</th><th class="n" scope="col">AI by commits</th><th class="n" scope="col">AI by lines</th><th scope="col">Top harness</th><th scope="col">Model family mix</th></tr></thead>
 <tbody>${repoRows.join("")}</tbody></table></div></div>`
-      : emptyCard(!!chrome)
+      : `${leadCard(total, keys, winRange, prevMonth)}${emptyCard(!!chrome)}`
   }
 <details class="note"><summary>Definitions</summary><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)

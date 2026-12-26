@@ -390,7 +390,7 @@ Deno.test("every card states its window on screen", () => {
   assertEq(html.split('<span class="win">').length - 1, 6);
 });
 
-Deno.test("no commits: one empty card, no lead, strip, charts, tables or dashes read 0", () => {
+Deno.test("no commits: lead card with dashes, one empty card, no strip, charts or tables, never 0", () => {
   const zero: Totals = {
     ...mk(0, 0),
     repos: 0,
@@ -409,11 +409,12 @@ Deno.test("no commits: one empty card, no lead, strip, charts, tables or dashes 
     z,
     '<div class="card empty"><h2>No commits to show yet</h2><p>None matched your authors file so far. gitstats reads the commit history of your local checkouts and counts the commits whose author email matches a pattern in that file. Check the patterns, then run <code>gitstats --local</code> again.</p></div>',
   );
-  assertEquals(z.split('<div class="card').length - 1, 1);
+  assertEquals(z.split('<div class="card').length - 1, 2);
+  // The lead card stays, as the design asks, with a dash and no change or all-time line.
+  assertStringIncludes(z, '<div class="k">–</div></div><div class="card empty">');
   const body = z.slice(z.indexOf("<main>"), z.indexOf("</main>"));
   for (
     const gone of [
-      'class="card lead"',
       'class="card strip"',
       "hchart",
       "hmap",
@@ -443,7 +444,7 @@ Deno.test("no commits: one empty card, no lead, strip, charts, tables or dashes 
     remote,
     "Check the patterns, sign in with gh or set GITHUB_TOKEN, then run <code>gitstats</code> again.",
   );
-  assertEquals(remote.split('<div class="card').length - 1, 1);
+  assertEquals(remote.split('<div class="card').length - 1, 2);
   // Nothing reads as a zero or a missing value.
   for (
     const bad of [
