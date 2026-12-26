@@ -231,11 +231,11 @@ answer, and every card still copies as a self-contained image with its title and
   | PI        | `#2F86B8` | `#7CC4EE` |
   | Cursor    | `#A8568A` | `#E39BC4` |
   | DSF       | `#6B3A1F` | `#B0704A` |
-  | Other     | `#7D7D7D` | `#A3A3A3` |
+  | Other     | `#7D7D7D` | `#CBCBCB` |
 
   Unknown keeps the hatch, Unattributed the neutral.
 - Families keep their brand-adjacent colours in light mode with tuned dark values: Anthropic
-  `#D97757` / `#E7977A`, OpenAI `#0D8A6C` / `#22BD94`, Open-weight `#4463E0` / `#8BA0FF`, Google
+  `#D97757` / `#E7977A`, OpenAI `#0D8A6C` / `#0E9470`, Open-weight `#4463E0` / `#8BA0FF`, Google
   `#B8860B` / `#F2B705`, Unknown hatch, Unattributed neutral. The two charts never appear at once,
   so blue no longer means two things side by side.
 - **The limit, stated plainly:** six hues cannot all stay far apart under red-green deficiency. Sky
@@ -246,9 +246,12 @@ answer, and every card still copies as a self-contained image with its title and
 - `palette_test.ts` simulates deuteranopia, protanopia and tritanopia (Machado 2009 matrices) and
   asserts, in both themes: every pair of harness hues at least 12 apart in CIELAB and at least 25 in
   normal vision; every family pair at least 9 and 25; Other at least 10 from every harness hue; and
-  every colour except the hatched Unknown at 3:1 or more against the card colour. The sets above
-  meet these numbers today (weakest harness pair 14.8, weakest family pair 9.5). A builder who
-  changes a value reruns the test; the thresholds do not move.
+  every colour except the hatched Unknown at 3:1 or more against the card colour. The pair checks
+  skip Unknown (a hatch carries it) and Unattributed (a neutral that is always labelled), and live
+  in `src/palette.ts` and `tests/palette_test.ts`, which holds the values. The sets above meet these
+  numbers today: the tightest margins, measured by that test, are Other against Cursor under
+  deuteranopia (10.3 and 10.8), Codex against PI under tritanopia (13.0) and PI against Cursor under
+  protanopia (13.0). A builder who changes a value reruns the test; the thresholds do not move.
 
 ### Accessibility (review batch 3)
 
