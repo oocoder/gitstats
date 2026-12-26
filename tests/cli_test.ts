@@ -135,7 +135,7 @@ Deno.test("run: dashboard from a fixture repo — write, no real open", async ()
   assertEquals(opened, [out]);
   const html = Deno.readTextFileSync(out);
   assertStringIncludes(html, "AI Contribution");
-  assertStringIncludes(html, "Harness usage per month");
+  assertStringIncludes(html, "Commits per month");
   assertStringIncludes(html, basename(repo));
   assertStringIncludes(html, "Claude");
   // The scan scope must never reach the page.
