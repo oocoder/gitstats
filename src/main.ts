@@ -20,7 +20,7 @@ import type { CommitRow, Summary, Totals } from "./types.ts";
 import type { RemoteChrome } from "./render.ts";
 import type { SyncReceipt } from "./sync.ts";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 
 function shortCommit(): string {
   try {

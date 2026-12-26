@@ -41,10 +41,12 @@ was written (no repos under the directory, nothing readable at all, or an unexpe
 2: the command line or the authors file could not be used. Every failure is one plain line; a stack
 trace never reaches the user (`src/errors.ts`).
 
-Installed via `deno install -g` (see README.md) with scoped permissions. v0.5.0 (breaking) makes
-GitHub sync the default; `--local [DIR]` keeps the focused local scan. v0.4.0 removed the text
-report, JSON output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`), the `ai`
-subcommands and the older command names.
+Installed via `deno install -g` (see README.md) with scoped permissions. v0.6.0 (breaking) follows
+the Command Line Interface Guidelines: incomplete syncs are reported, the author question is
+explicit, progress moves to stderr, exit codes are 0, 1 and 2. v0.5.0 (breaking) makes GitHub sync
+the default; `--local [DIR]` keeps the focused local scan. v0.4.0 removed the text report, JSON
+output (`--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`), the `ai` subcommands and
+the older command names.
 
 Output: `$TMPDIR/gitstats/ai-contribution.html` (dashboard) and `$TMPDIR/gitstats/github-sync.json`
 (remote cache). Both are ephemeral. Remote mode reads repositories you can access and commits on
@@ -153,8 +155,9 @@ flowchart LR
 
 ## Status
 
-- v0.5.0 tagged: GitHub sync is the default, `--local [DIR]` the focused scan, attribution is
-  trailer-only and deterministic. MIT licensed; public at github.com/oocoder/gitstats.
+- v0.6.0: Command Line Interface Guidelines, answer-first dashboard. GitHub sync is the default,
+  `--local [DIR]` the focused scan, attribution is trailer-only and deterministic. MIT licensed;
+  public at github.com/oocoder/gitstats.
 - 100% Deno TS. Dashboard carries the harness-per-month card, share toggle and heatmap.
 - The dashboard design review round is shipped in full: every card states its window, months read
   left to right, no data reads a dash, the page leads with the 12-month AI share and its change
@@ -179,7 +182,7 @@ flowchart LR
   visible sign that the chart and tables scroll sideways inside their card on a phone; a visible cue
   for GitHub mode (today only the Definitions text says it); the Top models fold is by model rank,
   not by harness. The CLI now follows the Command Line Interface Guidelines, which changed exit
-  codes and removed the match-everyone fallback; a version bump for that is not yet made.
+  codes and removed the match-everyone fallback (hence v0.6.0).
 
 ## Pointers
 

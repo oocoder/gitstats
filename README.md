@@ -135,10 +135,14 @@ those months with the 12 months before them. A number with no data reads a dash.
 
 It is plain HTML with inline CSS and JS, so it works offline and you can open it from disk.
 
-Version 0.5.0 flips the default from local scanning to GitHub sync. Use `--local [DIR]` for the old
-local scan. Version 0.4.0 (the public debut; earlier internal revisions existed) removed the text
-report, `--json`, `--per-repo`, `--since`, `--author`, `--html`, `--scan`, the `ai` subcommands and
-the older command names. If you used any of those, pin 3.0.0.
+Version 0.6.0 follows the Command Line Interface Guidelines: it says when a sync is incomplete,
+stops when it cannot tell whose commits to count (add `.*` to the authors file to count every
+commit), prints progress on stderr and the written path on stdout, suggests the right flag for a
+typo, and exits 1 when nothing was found. Version 0.5.0 flips the default from local scanning to
+GitHub sync. Use `--local [DIR]` for the old local scan. Version 0.4.0 (the public debut; earlier
+internal revisions existed) removed the text report, `--json`, `--per-repo`, `--since`, `--author`,
+`--html`, `--scan`, the `ai` subcommands and the older command names. If you used any of those, pin
+3.0.0.
 
 ## Configuration
 
