@@ -8,11 +8,10 @@
   delegation fails again, the orchestrator builds phase 1 directly.
 - Nothing of the dashboard has changed. `main` passes `deno task gate`.
 - Phases 2 to 4 are held until phase 1 is merged and pushed.
-- WisBot (an outside coding agent reached through pi's `agents` MCP server) is connected on the free
-  daily allowance. It is not yet used: importing the repo needs the owner to connect GitHub to
-  WisBot first. Planned role, in order: design review without edits, then one phase as a branch that
-  returns as a pull request on WisBot's private copy of the repo, then screenshot checks in phase 4.
-  Every change it makes passes the gate locally before it is merged.
+- WisBot was evaluated and is not used. It only works on a copy of the repo created in the owner's
+  GitHub account, which needs a GitHub integration the owner declined. Its server and sign-in are
+  removed from pi. Resume with the standard local agents (pi, codex, claude) and, for research, gask
+  and muse.
 
 ## Swarm (pi-letsgo) state
 
