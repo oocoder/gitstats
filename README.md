@@ -120,6 +120,9 @@ The dashboard shows:
   for Unknown and a neutral colour for Unattributed. The colour set is checked so that neighbouring
   colours stay apart for the three common kinds of colour-blind vision, in both themes. Light and
   dark themes follow your system setting, and the layout adapts to desktop, wide and phone screens.
+- Keyboard and screen reader access: the page has few tab stops, every chart has a data table for
+  screen readers, the view switch works with the arrow keys, and motion turns off with your system's
+  reduced motion setting.
 - One closed Definitions block at the foot of the page.
 - A hover-only copy button in the header: it puts a summary card image on your clipboard, or
   downloads it where the clipboard is out of reach, ready to paste into a chat.

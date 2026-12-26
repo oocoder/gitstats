@@ -105,10 +105,12 @@ on ultrawide screens, one column at phone width.
 
 Gaps: DSF resolver work in `.work/` worktrees isn't scanned; cloud agents need the rule in their own
 settings; code pasted from a chat window counts as Unattributed; "AI-assisted" means an agent was
-involved, not that it wrote every line; the image-copy buttons are hover-revealed, so touch devices
-don't get them; chart tooltips answer focus as well as hover, but they hide on neither scroll nor
-Escape, and the tab order still counts every column segment and heatmap cell; both are the next
-phase (the palette module `src/palette.ts`, checked by `tests/palette_test.ts`, is wired in).
+involved, not that it wrote every line; the image-copy buttons appear on keyboard focus as well as
+on hover; every chart value is in a visually hidden table linked from its chart, since hover
+tooltips do not exist on touch screens and close on Escape and on scroll; per-segment values are not
+yet shown to a sighted keyboard user, who reaches the month table instead; the palette module
+`src/palette.ts`, checked by `tests/palette_test.ts`, is wired in. `/tmp/gs-critique/measure.ts`
+(outside the repo) measures the rendered page in headless Chrome at three widths in both themes.
 
 ## 5. Developer map
 
