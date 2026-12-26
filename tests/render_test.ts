@@ -176,6 +176,29 @@ Deno.test("remote chrome is opt-in; the caveat line is data facts only", () => {
   assertEquals(html.includes("remote-footnote"), false);
 });
 
+Deno.test("the subtitle names the source: local checkouts, or GitHub in remote mode", () => {
+  // Local wording is unchanged; GitHub mode says so in the subtitle, with
+  // the same Generated stamp after it.
+  assertStringIncludes(
+    html,
+    '<div class="sub">From the Co-Authored-By lines in your commits. Generated ',
+  );
+  const remote = renderHtml(total, {}, {});
+  assertStringIncludes(
+    remote,
+    '<div class="sub">From the Co-Authored-By lines in commits on GitHub. Generated ',
+  );
+  assert(/Generated \d{4}-\d{2}-\d{2} \d{2}:\d{2}\.<\/div><\/header>/.test(remote));
+  assertEquals(remote.split("Generated ").length - 1, 1);
+  assert(!remote.includes("in your commits"));
+  assert(!html.includes("commits on GitHub"));
+  // With nothing to show either mode keeps its own wording.
+  assertStringIncludes(
+    renderHtml({ ...mk(0, 0), repos: 0 }, {}, {}),
+    "in commits on GitHub. Generated ",
+  );
+});
+
 Deno.test("family share card: legend is a table of family, commit share, line share", () => {
   // Only the families present get a row, in the legend's fixed order.
   assertStringIncludes(
@@ -1026,6 +1049,44 @@ Deno.test("layout: one shared grid, wide screens in columns, phones in one colum
   );
 });
 
+Deno.test("phone scroll sign: a right-edge fade on a wrapper around each scroller, never in the way", () => {
+  // One wrapper per scroller: the monthly chart and the two wide tables.
+  assertEquals(html.split('<div class="mfade"><div class="mwrap">').length - 1, 1);
+  assertEquals(html.split('<div class="mfade"><div class="tw">').length - 1, 2);
+  // The fade is a pseudo-element of the wrapper (a scroller's own would
+  // scroll away with its content), 16 px wide, from transparent to the card
+  // colour so it works in both themes, and it never takes a pointer.
+  assertStringIncludes(
+    style,
+    '.mfade{position:relative}.mfade::after{content:"";position:absolute;right:0;top:0;bottom:0;width:16px;background:linear-gradient(to right,transparent,var(--card));pointer-events:none}',
+  );
+  const fadeRule = style.slice(
+    style.indexOf(".mfade::after{"),
+    style.indexOf("}", style.indexOf(".mfade::after{")),
+  );
+  assertStringIncludes(fadeRule, "pointer-events:none");
+  assert(!/pointer-events:auto/.test(fadeRule));
+  // With no script the fade shows at phone width only, where the chart
+  // and tables overflow; from 760 px the script must say there is more.
+  assertStringIncludes(style, "@media (min-width:760px){.mfade::after{display:none}}");
+  assertStringIncludes(style, '.mfade[data-canscroll="yes"]::after{display:block}');
+  assertStringIncludes(style, '.mfade[data-canscroll="no"]::after{display:none}');
+  // The page script sets that state on each wrapper: more content to the
+  // right, and not yet scrolled to the end of it; it tracks scroll and resize.
+  assertStringIncludes(widgetScript, 'w.dataset.canscroll=more?"yes":"no"');
+  assertStringIncludes(
+    widgetScript,
+    "const more=s.scrollWidth>s.clientWidth+1&&s.scrollLeft+s.clientWidth<s.scrollWidth-1",
+  );
+  assertStringIncludes(widgetScript, 'd.querySelectorAll(".mfade")');
+  assertStringIncludes(widgetScript, 's.addEventListener("scroll",()=>setFade(w),{passive:true})');
+  assertStringIncludes(widgetScript, 'addEventListener("resize",()=>setFade(w))');
+  // The fade is the one gradient besides the Unknown hatch, and it sits on
+  // a pseudo-element, which the copy tracer never walks: the copied chart
+  // images carry no fade and warn about nothing.
+  assertEquals(html.split('class="mfade" style').length - 1, 0);
+});
+
 const WIDGETS: [string, string][] = [
   ["Commits per month", "commits-by-month"],
   ["Month by month", "month-by-month"],
@@ -1122,9 +1183,14 @@ Deno.test("tracer script: layout walk, exclusions, strings and copy pipeline", (
 Deno.test("guard: the stylesheet uses only paint features the tracer handles", () => {
   assert(!/box-shadow|url\(|drop-shadow/.test(style));
   const hatch = "repeating-linear-gradient(135deg,var(--f-Unknown) 0 3px,transparent 3px 6px)";
-  // The family swatch and the chart hatch are the only gradients.
+  // The family swatch and the chart hatch are the only gradients on elements
+  // the tracer walks; the one other is the scroll fade, a pseudo-element.
+  const fade = "linear-gradient(to right,transparent,var(--card))";
   assert(style.split(hatch).length - 1 === 2);
-  assert(!style.replaceAll(hatch, "").includes("gradient("));
+  assert(style.split(fade).length - 1 === 1);
+  assert(!style.replaceAll(hatch, "").replaceAll(fade, "").includes("gradient("));
+  assert(style.indexOf(fade) > style.indexOf(".mfade::after{"));
+  assert(style.indexOf(fade) < style.indexOf("}", style.indexOf(".mfade::after{")));
 });
 
 // --- Palette wiring ---------------------------------------------------------
@@ -1557,4 +1623,105 @@ Deno.test("ranked cards order rows by count whatever order the counters came in"
   // The hidden table reads in the same order.
   const table = h.slice(h.indexOf('<table id="tbl-by-harness"'));
   assert(table.indexOf("Claude</th>") < table.indexOf("Cursor</th>"));
+});
+
+Deno.test("Top models fold by harness: a model of a harness in the By harness Other row joins Other", () => {
+  // Seven harnesses. The seventh (Gemini CLI, 4 commits in one model) folds
+  // into Other in By harness. The six above it split across small models, so
+  // by the old rule (model rank) the Gemini model led the card; under the
+  // harness fold it belongs to Other, whatever its rank.
+  const seven = {
+    Claude: 6,
+    Codex: 6,
+    "Ollama/PI": 6,
+    PI: 5,
+    Cursor: 5,
+    DSF: 5,
+    "Gemini CLI": 4,
+  };
+  const models = {
+    "Claude (opus 5.5)": 3,
+    "Claude (sonnet 4.5)": 3,
+    "Codex (gpt-6.2 astra)": 3,
+    "Codex (gpt-5)": 3,
+    "Ollama/PI (glm-5.4)": 3,
+    "Ollama/PI (glm-5.3)": 3,
+    "PI (glm-5.4)": 3,
+    "PI (pi-2)": 2,
+    "Cursor (unknown model)": 3,
+    "Cursor (c-2)": 2,
+    "DSF (unknown model)": 3,
+    "DSF (dsf-2)": 2,
+    "Gemini CLI (gemini 3)": 4,
+  };
+  const t: Totals = {
+    ...total,
+    commits: 137,
+    by_harness: seven,
+    by_harness_model: models,
+    ai_commits: 37,
+  };
+  const h = renderHtml(t, {});
+  // By harness folds the sixth and seventh, as before.
+  const harness = harnessCard(h);
+  assertEquals(rowNames(harness), [
+    "Claude",
+    "Codex",
+    "Ollama/PI",
+    "PI",
+    "Cursor",
+    "Other (2 harnesses)",
+    "Unattributed",
+  ]);
+  const top = h.slice(h.indexOf("wt-top-models"), h.indexOf("wt-by-repo"));
+  // The Gemini model is in Other although the old rule would have ranked it
+  // first; so is every model of DSF, the other folded harness.
+  assertEquals(rowNames(top), [
+    "Claude (opus 5.5)",
+    "Claude (sonnet 4.5)",
+    "Codex (gpt-6.2 astra)",
+    "Codex (gpt-5)",
+    "Ollama/PI (glm-5.4)",
+    "Other (8 models)",
+  ]);
+  assert(!top.includes('<span class="blabel">Gemini CLI'));
+  assert(!top.includes('<span class="blabel">DSF'));
+  // The folded names go in the title, largest first; the row holds their sum.
+  assertStringIncludes(
+    top,
+    '<div class="brow" data-h="other" title="Other, Gemini CLI (gemini 3) 4 · Ollama/PI (glm-5.3) 3 · PI (glm-5.4) 3 · Cursor (unknown model) 3 · DSF (unknown model) 3 · PI (pi-2) 2 · Cursor (c-2) 2 · DSF (dsf-2) 2: 22 commits, 59% of AI-assisted commits"><span class="blabel">Other (8 models)</span><span class="btrack"><span class="bar2" style="width:100.0%"></span></span><span class="bval">22</span></div>',
+  );
+  // The sums agree: every model counts once, in the rows and in the hidden table.
+  const counts = [...top.matchAll(/<span class="bval">([\d,]+)<\/span>/g)].map((m) => Number(m[1]));
+  assertEquals(counts, [3, 3, 3, 3, 3, 22]);
+  assertEquals(counts.reduce((a, b) => a + b, 0), 37);
+  assertStringIncludes(
+    top,
+    '<tr><th scope="row">Other (8 models)</th><td>22</td><td>59% of AI-assisted commits</td></tr>',
+  );
+  assertEquals(top.match(/<tr>/g)?.length, 6 + 1);
+  // With six or fewer harnesses named there is no Other row: the same six
+  // harnesses, one model each, keep every row.
+  const six = { Claude: 6, Codex: 6, "Ollama/PI": 6, PI: 5, Cursor: 5, DSF: 5 };
+  const sixModels = {
+    "Claude (opus 5.5)": 6,
+    "Codex (gpt-6.2 astra)": 6,
+    "Ollama/PI (glm-5.4)": 6,
+    "PI (glm-5.4)": 5,
+    "Cursor (unknown model)": 5,
+    "DSF (unknown model)": 5,
+  };
+  const few = renderHtml({ ...t, by_harness: six, by_harness_model: sixModels }, {});
+  const fewTop = few.slice(few.indexOf("wt-top-models"), few.indexOf("wt-by-repo"));
+  assertEquals(rowNames(fewTop), [
+    "Claude (opus 5.5)",
+    "Codex (gpt-6.2 astra)",
+    "Ollama/PI (glm-5.4)",
+    "PI (glm-5.4)",
+    "Cursor (unknown model)",
+    "DSF (unknown model)",
+  ]);
+  assert(!fewTop.includes("Other ("));
+  // Unattributed stays apart, and a harness fold never reaches it.
+  assert(!rowNames(top).includes("Unattributed"));
 });
