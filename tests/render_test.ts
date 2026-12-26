@@ -126,15 +126,24 @@ Deno.test("strip: three tiles in one card, caption, runner-up, dashes", () => {
   // Lines tile prints AI lines of all lines, even when the pct field disagrees.
   const lines = renderHtml({ ...total, ai_lines: 250, ai_lines_pct: 90 }, {});
   assertStringIncludes(lines, '<div class="kl">250 of 1,000 lines changed</div>');
-  // Runner-up within 3 points is named; the tooltip lists the top three.
+  // The tile names the leader; the tooltip lists the top three by count,
+  // in that order whatever order the counters came in.
   const two = renderHtml({
     ...total,
     ai_commits: 839,
-    by_harness: { Claude: 189, Codex: 170, Cursor: 480 },
+    by_harness: { Claude: 189, Codex: 186, Cursor: 480 },
   }, {});
   assertStringIncludes(
     two,
-    '<div class="tile" title="Claude 189 · Codex 170 · Cursor 480"><div class="k">Claude</div><div class="kl">189 of 839 AI-assisted commits, Codex 170</div></div>',
+    '<div class="tile" title="Cursor 480 · Claude 189 · Codex 186"><div class="k">Cursor</div><div class="kl">480 of 839 AI-assisted commits</div></div>',
+  );
+  // A runner-up within 3 points of the leader is named.
+  assertStringIncludes(
+    renderHtml(
+      { ...total, ai_commits: 839, by_harness: { Claude: 189, Codex: 186, Cursor: 5 } },
+      {},
+    ),
+    '<div class="tile" title="Claude 189 · Codex 186 · Cursor 5"><div class="k">Claude</div><div class="kl">189 of 839 AI-assisted commits, Codex 186</div></div>',
   );
   // Unattributed is the most common label here, but never a harness.
   const unattr = renderHtml({
@@ -203,17 +212,17 @@ Deno.test("month chart column", () => {
 });
 
 Deno.test("one monthly card with a CSS-only view switch", () => {
-  assertEq(html.split("Commits per month by model family").length - 1, 0);
+  assert(!/<span id="wt-[a-z-]+">Commits per month by model family<\/span>/.test(html));
   assertEq(html.split("Harness usage per month").length - 1, 0);
   // Two radios: harness checked by default, so a page without script, or
   // without :has(), shows the harness view.
   assertStringIncludes(
     html,
-    '<div class="views" role="group" aria-label="Stack by"><input type="radio" name="cview" id="v-harness" checked><label for="v-harness">By harness</label><input type="radio" name="cview" id="v-family"><label for="v-family">By model family</label></div>',
+    '<fieldset class="views"><legend class="vh">Stack by</legend><span class="chip"><input type="radio" name="cview" id="v-harness" checked><label for="v-harness">By harness</label></span><span class="chip"><input type="radio" name="cview" id="v-family"><label for="v-family">By model family</label></span></fieldset>',
   );
   assertStringIncludes(
     html,
-    'aria-label="Commits per month, stacked columns by harness or by model family"',
+    'role="img" tabindex="0" aria-label="Commits per month by harness, Jul 2026 - Dec 2026" aria-details="tbl-cols-h"',
   );
   assertStringIncludes(style, ".view-f,.legend.lg-f{display:none}");
   assertStringIncludes(
@@ -309,9 +318,9 @@ Deno.test("repo table escapes names, sorts by commits, truncates long names", ()
 Deno.test("monthly card: title, window label, legend counts, columns, data-h", () => {
   assertStringIncludes(
     html,
-    '<div class="hh"><h2 aria-labelledby="wt-commits-by-month"><span id="wt-commits-by-month">Commits per month</span></h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label><span class="win">Jul 2026 - Dec 2026</span><button type="button" class="wbtn" hidden aria-label="Copy image of Commits per month',
+    '<div class="hh"><h2 aria-labelledby="wt-commits-by-month"><span id="wt-commits-by-month">Commits per month</span></h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label><span class="win">Jul 2026 - Dec 2026</span><button type="button" class="wbtn" hidden aria-label="Copy Commits per month as an image',
   );
-  assertStringIncludes(html, '<span class="lg" data-h="claude" tabindex="0">');
+  assertStringIncludes(html, '<span class="lg" data-h="claude">');
   // Window counts: the legend sums to the columns (5 AI + 5 without a line).
   assertStringIncludes(html, "Claude <em>5</em>");
   assertStringIncludes(html, "Unattributed <em>5</em>");
@@ -736,7 +745,7 @@ Deno.test("stack order: largest AI series on the baseline, Unattributed on top",
   const legend = card.slice(card.indexOf('class="legend lg-h"'));
   assertStringIncludes(
     legend,
-    'Claude <em>7</em></span><span class="lg" data-h="codex" tabindex="0"><span class="sw hs"></span>Codex <em>3</em></span><span class="lg" data-h="cursor" tabindex="0"><span class="sw hs"></span>Cursor <em>2</em></span><span class="lg" data-h="unattr" tabindex="0"><span class="sw hs"></span>Unattributed <em>8</em>',
+    'Claude <em>7</em></span><span class="lg" data-h="codex"><span class="sw hs"></span>Codex <em>3</em></span><span class="lg" data-h="cursor"><span class="sw hs"></span>Cursor <em>2</em></span><span class="lg" data-h="unattr"><span class="sw hs"></span>Unattributed <em>8</em>',
   );
   // Unattributed is the most common label, but never a top harness.
   assert(legend.indexOf("Unattributed <em>") > legend.indexOf("Cursor <em>"));
@@ -783,7 +792,7 @@ Deno.test("window legend: largest first, ties in all-time rank, window only", ()
   });
   assertStringIncludes(
     tie,
-    'Cursor <em>7</em></span><span class="lg" data-h="claude" tabindex="0"><span class="sw hs"></span>Claude <em>7</em>',
+    'Cursor <em>7</em></span><span class="lg" data-h="claude"><span class="sw hs"></span>Claude <em>7</em>',
   );
   // A harness with commits all time but none in the window is not listed.
   const elsewhere = monthCard({
@@ -1043,7 +1052,7 @@ Deno.test("exactly the six widget cards carry the widget marker", () => {
 Deno.test("widget buttons: hidden, labelled, pinned to the row's far right", () => {
   assertEquals(html.split('class="wbtn"').length - 1, 6);
   for (const [heading, file] of WIDGETS) {
-    const label = `Copy image of ${heading}`;
+    const label = `Copy ${heading} as an image`;
     // The button is the LAST child of the card's header row; in the monthly
     // card the share toggle sits between the title and the button.
     const mid = file === "commits-by-month"
@@ -1070,17 +1079,17 @@ Deno.test("widget buttons: hidden, labelled, pinned to the row's far right", () 
     html,
     '<div class="card full wcv"><div class="hh"><h2 aria-labelledby="wt-month-by-month"><span id="wt-month-by-month">Month by month</span></h2>',
   );
-  assert(widgetScript.includes('skip:".hh,h2,.wbtn,.note,details"'));
+  assert(widgetScript.includes('skip:".hh,h2,.wbtn,.note,details,.vh"'));
   // Revealed from the heading row only, never on plot hover.
   assertStringIncludes(
     style,
-    ".wcv:has(>.hh:hover) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}",
+    ".wcv:has(>.hh:hover) .wbtn,.wcv:has(>.hh:focus-within) .wbtn{opacity:1;pointer-events:auto;transition-delay:.15s}",
   );
   assert(!style.includes(".wcv:hover .wbtn"));
 });
 
 Deno.test("shared widget status bubble starts empty", () => {
-  assertStringIncludes(html, '<p id="wmsg" role="status" aria-live="polite"></p>');
+  assertStringIncludes(html, '<span id="wmsg" role="status" aria-live="polite"></span>');
   assertStringIncludes(style, "#wmsg:not(:empty){border:1px solid var(--line)");
 });
 
@@ -1093,7 +1102,7 @@ Deno.test("tracer script: layout walk, exclusions, strings and copy pipeline", (
       "const S=2",
       "x.scale(S,S)",
       'el.matches(".wbtn,.tgl,#htip")',
-      'traceCard(card,{skip:".hh,h2,.wbtn,.note,details"})',
+      'traceCard(card,{skip:".hh,h2,.wbtn,.note,details,.vh"})',
       '" · share of month"',
       'g.fillText("GITSTATS",m,fy)',
       "drawImage(t,m,tB,tw,th)",
@@ -1261,7 +1270,7 @@ Deno.test("the page's own harness list drives the palette; the same mapping feed
   // The unknown name took DSF's hue (free here), as key u1, everywhere.
   assertStringIncludes(h, "--h-u1:" + HARNESS_COLORS.dsf.light);
   assertStringIncludes(h, 'data-h="u1" data-t="2026-12 · pensi-agent: 2 commits (33%)"');
-  assertStringIncludes(h, '<span class="lg" data-h="u1" tabindex="0">');
+  assertStringIncludes(h, '<span class="lg" data-h="u1">');
   assertStringIncludes(h, '<span class="hname lg" data-h="u1">pensi-agent</span>');
   assertStringIncludes(
     h,
@@ -1273,4 +1282,278 @@ Deno.test("the page's own harness list drives the palette; the same mapping feed
   // The share card's bar reads the same custom properties.
   const seg = shareCardData(t, new Date(2026, 11, 15));
   assertEquals(seg.segments.map((g) => g.color), ["--h-claude", "--h-u1", "--h-other"]);
+});
+
+// --- Accessibility ------------------------------------------------------------
+
+/** The chart tooltip script: the first inline script after the tooltip element. */
+const tipScript = html.slice(
+  html.indexOf('<div id="htip"'),
+  html.indexOf('<script type="application/json"'),
+);
+
+Deno.test("tab stops: segments, legend entries, heatmap cells and table cells are static content", () => {
+  // Nothing with one of the chart classes carries a tabindex, and no table
+  // cell does.
+  const tagged = html.match(/<span\b[^>]*class="[^"]*\b(?:hseg|cseg|hc|lg)\b[^"]*"[^>]*>/g) ??
+    [];
+  assert(tagged.length > 10);
+  for (const tag of tagged) assertEquals(/tabindex=/.test(tag), false, tag);
+  for (const cell of html.match(/<td\b[^>]*>/g) ?? []) {
+    assertEquals(/tabindex=/.test(cell), false, cell);
+  }
+  // The remaining tab stops are the two chart grids and the long repo name;
+  // the switch, the toggle and the buttons are natively focusable.
+  const stops = html.match(/<[a-z]+\b[^>]*tabindex="0"[^>]*>/g) ?? [];
+  assertEquals(stops.length, 2);
+  for (const stop of stops) {
+    assert(
+      /^<div class="cgrid view-[hf]" style="[^"]*" role="img" tabindex="0"/.test(stop) ||
+        /^<span class="rn" tabindex="0"/.test(stop),
+      stop,
+    );
+  }
+});
+
+Deno.test("each chart links to a visually hidden data table with a caption and scoped headers", () => {
+  assertStringIncludes(
+    style,
+    ".vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+  );
+  const linked = [...html.matchAll(/aria-details="([a-z-]+)"/g)].map((m) => m[1]);
+  assertEquals(linked, [
+    "tbl-cols-h",
+    "tbl-cols-f",
+    "tbl-heat",
+    "tbl-by-harness",
+    "tbl-top-models",
+  ]);
+  const tables = html.match(/<div class="vh"><table\b[\s\S]*?<\/table><\/div>/g) ?? [];
+  assertEquals(tables.length, linked.length);
+  for (const t of tables) {
+    const id = t.match(/<table id="([a-z-]+)"/)?.[1];
+    assert(linked.includes(id ?? ""), t.slice(0, 60));
+    // A caption, column headers in the head, row headers opening each row,
+    // and the hidden style; never describedby, never focusable.
+    assert(
+      /^<div class="vh"><table id="[a-z-]+"><caption>[^<]+<\/caption><thead><tr>(<th scope="col">[^<]*<\/th>)+<\/tr><\/thead>/
+        .test(t),
+      t.slice(0, 120),
+    );
+    assert((t.match(/<tr><th scope="row">/g) ?? []).length > 0, id);
+    // Every body row opens with its row header; the head is the one other row.
+    assertEquals(
+      (t.match(/<tr>/g) ?? []).length,
+      (t.match(/<tr><th scope="row">/g) ?? []).length + 1,
+      id,
+    );
+    assert(!t.includes("tabindex"));
+  }
+  // Each chart container names its chart and window and points at its table.
+  assertStringIncludes(
+    html,
+    'class="cgrid view-h" style="grid-template-columns:96px repeat(6,minmax(30px,1fr));min-width:300px" role="img" tabindex="0" aria-label="Commits per month by harness, Jul 2026 - Dec 2026" aria-details="tbl-cols-h"',
+  );
+  assertStringIncludes(
+    html,
+    'aria-label="Commits per month by model family, Jul 2026 - Dec 2026" aria-details="tbl-cols-f"',
+  );
+  assertStringIncludes(
+    html,
+    '<div class="hmap" role="img" aria-label="Commits per harness per month, Jul 2026 - Dec 2026" aria-details="tbl-heat">',
+  );
+  assertStringIncludes(
+    html,
+    '<div class="rank" role="img" aria-label="By harness (AI commits), all time Dec 2026" aria-details="tbl-by-harness">',
+  );
+  assert(!html.includes("aria-describedby"));
+});
+
+Deno.test("every hovered chart value is in its hidden table", () => {
+  const table = (id: string): string =>
+    html.slice(
+      html.indexOf(`<table id="${id}"`),
+      html.indexOf("</table>", html.indexOf(`<table id="${id}"`)),
+    );
+  const row = (t: string, name: string): string[] =>
+    [...(t.match(new RegExp(`<tr><th scope="row">${name}</th>(.*?)</tr>`)) ?? [])[1].matchAll(
+      /<td>([^<]*)<\/td>/g,
+    )].map((m) => m[1]);
+  // Heatmap: each harness row's cells are the counts its cells' tooltips show.
+  const heat = table("tbl-heat");
+  assertEquals(row(heat, "Claude"), ["0", "0", "0", "0", "0", "5"]);
+  assertEquals(row(heat, "Unattributed"), ["0", "0", "0", "0", "0", "5"]);
+  const cells = [...cardOf(html).matchAll(/class="hc b\d" data-h="claude" data-t="([^"]*)"/g)].map((
+    m,
+  ) => m[1]);
+  assertEquals(cells.length, 6);
+  assertEquals(cells.map((c) => c.replace(/.*: (\d+) commits?/, "$1")), row(heat, "Claude"));
+  // Columns: the month row carries the total, the AI share and each series.
+  const cols = table("tbl-cols-h");
+  assertStringIncludes(
+    cols,
+    '<tr><th scope="row">Dec 2026 (so far)</th><td>10</td><td>5 (50%)</td><td>5</td><td>5</td></tr>',
+  );
+  assertStringIncludes(
+    cols,
+    '<tr><th scope="row">Jul 2026</th><td>0</td><td>0</td><td>0</td><td>0</td></tr>',
+  );
+  assertStringIncludes(
+    table("tbl-cols-f"),
+    '<th scope="col">Month</th><th scope="col">Commits</th><th scope="col">AI-assisted</th><th scope="col">Anthropic</th><th scope="col">Unattributed</th>',
+  );
+  // Ranked cards: the share a row only shows on hover is a table cell.
+  assertStringIncludes(
+    table("tbl-by-harness"),
+    '<thead><tr><th scope="col">Harness</th><th scope="col">Commits</th><th scope="col">Share</th></tr></thead><tbody><tr><th scope="row">Claude</th><td>5</td><td>100% of AI-assisted commits</td></tr>',
+  );
+  assertStringIncludes(
+    table("tbl-top-models"),
+    '<tr><th scope="row">Claude (opus 5.5)</th><td>5</td><td>100% of AI-assisted commits</td></tr>',
+  );
+});
+
+Deno.test("the view switch is a fieldset with a hidden legend; its radios stay in the layout over their chips", () => {
+  assertStringIncludes(
+    html,
+    '<fieldset class="views"><legend class="vh">Stack by</legend><span class="chip"><input type="radio" name="cview" id="v-harness" checked><label for="v-harness">By harness</label></span><span class="chip"><input type="radio" name="cview" id="v-family"><label for="v-family">By model family</label></span></fieldset>',
+  );
+  // The input is never hidden: it is laid over its chip, transparent, so
+  // touch and focus land on the real radio. The chip is at least 24 px.
+  assertStringIncludes(
+    style,
+    ".views input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}",
+  );
+  assertStringIncludes(
+    style,
+    ".chip{position:relative;display:inline-flex;align-items:center;min-width:24px;min-height:24px}",
+  );
+  assertStringIncludes(style, ".views label{");
+  assertStringIncludes(style, "min-height:24px}");
+  assert(!/\.views input\{[^}]*?(display:none|visibility:hidden)/.test(style));
+  // A visible focus ring on the chip when its radio is focus-visible.
+  assertStringIncludes(
+    style,
+    ".views input:focus-visible+label{outline:2px solid var(--ink);outline-offset:1px}",
+  );
+});
+
+Deno.test("copy buttons name what they copy and report into a status region outside any button", () => {
+  const buttons = html.match(/<button\b[^>]*>/g) ?? [];
+  assertEquals(buttons.length, 7);
+  for (const b of buttons) {
+    assert(/^<button [^>]*type="button"/.test(b), b);
+    const label = b.match(/aria-label="([^"]*)"/)?.[1] ?? "";
+    assert(label.startsWith("Copy "), b);
+    assert(label.endsWith(" as an image"), b);
+    assert(b.includes(`title="${label}"`), b);
+  }
+  // The target is at least 24 by 24 CSS px.
+  assertStringIncludes(
+    style,
+    ".wbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);width:28px;height:28px;",
+  );
+  assertStringIncludes(style, ".sharebtn{position:absolute;top:0;right:0;width:28px;height:28px;");
+  // Shown on focus and on hover of the header row, and on focus-within.
+  assertStringIncludes(style, ".wcv .wbtn:focus-visible{opacity:1;pointer-events:auto");
+  assertStringIncludes(style, ".wcv:has(>.hh:focus-within) .wbtn{opacity:1;pointer-events:auto");
+  assertStringIncludes(
+    style,
+    ".mast:hover .sharebtn,.sharebtn:focus-visible{opacity:1;pointer-events:auto}",
+  );
+  // The live regions sit outside every button: nothing is open where they
+  // appear, and the shared one closes the body.
+  for (
+    const m of html.matchAll(
+      /<span id="(?:wmsg|sharemsg)"[^>]*role="status" aria-live="polite"><\/span>/g,
+    )
+  ) {
+    const before = html.slice(0, m.index);
+    assertEquals(
+      (before.match(/<button\b/g) ?? []).length - (before.match(/<\/button>/g) ?? []).length,
+      0,
+    );
+  }
+  assertStringIncludes(
+    html,
+    "</main>" + '<span id="wmsg" role="status" aria-live="polite"></span>',
+  );
+  // The script fills it after a click.
+  assertStringIncludes(widgetScript, 'm=d.getElementById("wmsg")');
+  assertStringIncludes(widgetScript, '"Chart image copied. Paste it anywhere."');
+});
+
+Deno.test("the chart tooltip shows on keyboard focus and closes on Escape and scroll", () => {
+  assert(tipScript.startsWith('<div id="htip" popover="manual" role="tooltip"></div>'));
+  assertStringIncludes(tipScript, 'e.target.closest("[data-t]")');
+  // One focusable wrapper per chart carries the tooltip text the script
+  // reads on focusin: the window's total and AI count.
+  assertStringIncludes(
+    html,
+    'data-t="By harness, Jul 2026 - Dec 2026: 10 commits, 5 AI-assisted (50%)"',
+  );
+  assertStringIncludes(
+    html,
+    'data-t="By model family, Jul 2026 - Dec 2026: 10 commits, 5 AI-assisted (50%)"',
+  );
+  assertStringIncludes(tipScript, 'document.addEventListener("focusin"');
+  assertStringIncludes(
+    tipScript,
+    'document.addEventListener("keydown",e=>{if(e.key==="Escape")off()})',
+  );
+  assertStringIncludes(tipScript, 'addEventListener("scroll",off,{capture:true,passive:true})');
+  assertStringIncludes(
+    style,
+    ".cgrid:focus-visible{outline:2px solid var(--ink);outline-offset:4px}",
+  );
+  new Function(tipScript.slice(tipScript.indexOf("<script>") + 8, tipScript.indexOf("</script>")));
+});
+
+Deno.test("motion stays behind prefers-reduced-motion; forced colors outline the chart marks", () => {
+  const at = style.indexOf("@media (prefers-reduced-motion:no-preference)");
+  const motion = style.slice(at, style.indexOf("\n", at));
+  assertEquals(motion.match(/\{transition:/g)?.length, 4);
+  assert(!/transition:/.test(style.replaceAll(motion, "")));
+  assertStringIncludes(
+    style,
+    "@media (forced-colors:active){.hseg,.cseg,.hc{border:1px solid CanvasText}}",
+  );
+});
+
+Deno.test("the Month by month table covers exactly the chart's window", () => {
+  const win = (id: string): string => {
+    const at = html.indexOf(`id="${id}"`);
+    return html.slice(at).match(/<span class="win">([^<]*)<\/span>/)?.[1] ?? "";
+  };
+  assertEquals(win("wt-month-by-month"), win("wt-commits-by-month"));
+});
+
+Deno.test("ranked cards scale to the leader even when Unattributed dwarfs it", () => {
+  const t: Totals = { ...total, commits: 895, ai_commits: 50, by_harness: { Claude: 50 } };
+  const h = harnessCard(renderHtml(t, {}));
+  assertStringIncludes(
+    h,
+    '<span class="blabel">Claude</span><span class="btrack"><span class="bar" style="width:100.0%"></span></span><span class="bval">50</span>',
+  );
+  assertStringIncludes(
+    h,
+    '<span class="blabel">Unattributed</span><span class="btrack"><span class="bar" style="width:100.0%"></span></span><span class="bval">845</span>',
+  );
+});
+
+Deno.test("ranked cards order rows by count whatever order the counters came in", () => {
+  const t: Totals = { ...total, ai_commits: 60, by_harness: { Cursor: 10, Claude: 50 } };
+  const h = harnessCard(renderHtml(t, {}));
+  assertEquals(rowNames(h), ["Claude", "Cursor"]);
+  assertStringIncludes(
+    h,
+    '<span class="blabel">Claude</span><span class="btrack"><span class="bar" style="width:100.0%"></span></span><span class="bval">50</span>',
+  );
+  assertStringIncludes(
+    h,
+    '<span class="blabel">Cursor</span><span class="btrack"><span class="bar" style="width:20.0%"></span></span><span class="bval">10</span>',
+  );
+  // The hidden table reads in the same order.
+  const table = h.slice(h.indexOf('<table id="tbl-by-harness"'));
+  assert(table.indexOf("Claude</th>") < table.indexOf("Cursor</th>"));
 });
