@@ -61,8 +61,9 @@ function esc(s: string): string {
 
 const famClass = (f: string): string => f.replace(/[^A-Za-z]/g, "");
 const pad2 = (n: number): string => String(n).padStart(2, "0");
+/** Share under 1% reads "<1%". No base reads a dash, never "0%". */
 const pc = (n: number, d: number): string =>
-  n && d ? (100 * n / d < 1 ? "<1%" : `${fixed(100 * n / d, 0)}%`) : "0%";
+  n && d ? (100 * n / d < 1 ? "<1%" : `${fixed(100 * n / d, 0)}%`) : d ? "0%" : "–";
 /** Empty string for singular nouns: commit/commits. */
 const s = (n: number): string => (n === 1 ? "" : "s");
 const sum = (o: Record<string, number>): number => Object.values(o).reduce((a, b) => a + b, 0);
@@ -141,7 +142,7 @@ function monthRange(keys: string[], generatedAt: Date): string {
 export function shareCardData(total: Totals, generatedAt: Date): ShareCard {
   const commits = total.commits;
   const pctOf = Number.isFinite(total.ai_pct) ? total.ai_pct : 0;
-  const hero = commits > 0 ? `${fixed(pctOf, 0)}%` : "0%";
+  const hero = commits > 0 ? `${fixed(pctOf, 0)}%` : "–";
   const heroLabel = "AI-assisted, by commits";
   // A weak scale line undermines the hero: show repos only when both numbers carry weight.
   const weak = commits < 10 || total.repos < 2;
@@ -198,11 +199,19 @@ function widgetHead(heading: string, file: string): string {
   return `<h2 aria-labelledby="wt-${file}"><span id="wt-${file}">${esc(heading)}</span></h2>`;
 }
 
-/** Header row of a chart card: title on the left, copy button pinned to the
- * row's far right (revealed on hover). The button is out of flow, so it can
- * never shift the title, and its containing block is the block-level row. */
+/** The window a card covers, at the right end of its heading row. */
+function windowLabel(range: string): string {
+  return range ? `<span class="win">${esc(range)}</span>` : "";
+}
+
+/** Header row of a chart card: title on the left, its window, then the copy
+ * button pinned to the row's far right (revealed on hover). The button is
+ * out of flow, so it can never shift the title, and its containing block is
+ * the block-level row. */
 function widgetRow(heading: string, file: string, range: string): string {
-  return `<div class="hh">${widgetHead(heading, file)}${widgetButton(heading, file, range)}</div>`;
+  return `<div class="hh">${widgetHead(heading, file)}${windowLabel(range)}${
+    widgetButton(heading, file, range)
+  }</div>`;
 }
 
 /** "2026-01" -> "Jan 2026". */
@@ -232,8 +241,10 @@ const HKEY: Record<string, string> = {
   [UNATTR]: "unattr",
 };
 const hKey = (h: string): string => HKEY[h] ?? "x";
-const BUCKETS = [0, 1, 5, 20, 100];
-const bucket = (n: number): number => BUCKETS.findLastIndex((b) => n >= b);
+/** Heatmap tier relative to the window's largest cell: 0 is empty, then
+ * up to a quarter, a half, three quarters, and above. */
+const bucket = (n: number, max: number): number =>
+  n <= 0 ? 0 : Math.min(4, Math.ceil(100 * n / max / 25));
 
 /** Harness-per-month stacked chart + heatmap. Tooltips: ONE shared
  * `<div popover="manual">` driven by delegated pointerover/focusin JS.
@@ -243,25 +254,27 @@ const bucket = (n: number): number => BUCKETS.findLastIndex((b) => n >= b);
 function harnessCards(
   total: Totals,
   keys: string[],
+  partial: string,
 ): string {
   const md = total.month_detail;
   const cnt = (m: string, h: string): number => md[m]?.harness?.[h] ?? 0;
   const seen = new Set<string>();
   for (const k of keys) for (const h of Object.keys(md[k]?.harness ?? {})) seen.add(h);
-  const prim = Object.keys(total.by_harness);
+  // The legend counts the window, so it sums to the columns. The largest
+  // series in the window leads, ties keep the all-time rank, Unattributed
+  // closes.
+  const rank = Object.keys(total.by_harness);
+  const tots: Record<string, number> = {};
+  for (const h of seen) tots[h] = keys.reduce((a, k) => a + cnt(k, h), 0);
   const order = [
-    ...prim.filter((h) => seen.has(h)),
-    ...[...seen].filter((h) => h !== UNATTR && !prim.includes(h)).sort(),
+    ...[...seen].filter((h) => h !== UNATTR).sort((a, b) =>
+      tots[b] - tots[a] || rank.indexOf(a) - rank.indexOf(b)
+    ),
     ...(seen.has(UNATTR) ? [UNATTR] : []),
   ];
-  // Legend counts are all-time (same numbers as the By harness bars); the
-  // chart columns remain the windowed view, which is visually obvious.
-  const tots: Record<string, number> = {};
-  for (const h of order) {
-    tots[h] = h === UNATTR ? total.commits - total.ai_commits : total.by_harness[h] ?? 0;
-  }
   const mt = keys.map((k) => order.reduce((a, h) => a + cnt(k, h), 0));
   const peak = Math.max(1, ...mt);
+  const peakCell = Math.max(1, ...keys.flatMap((k) => order.map((h) => cnt(k, h))));
   const cell = (h: string, t: string): string =>
     `data-h="${hKey(h)}" data-t="${esc(t)}" tabindex="0"`;
   const cols = keys.map((k, i) => {
@@ -271,10 +284,11 @@ function harnessCards(
         cell(h, `${k} · ${h}: ${v} commit${s(v)} (${pc(v, mt[i])})`)
       } style="--c:${fixed(100 * v / peak, 2)}%;--s:${fixed(100 * v / mt[i], 2)}%"></span>`;
     }).join("");
-    return `<div class="hcol"><div class="hbar" data-t="${
-      esc(`${k}: ${mt[i]} commit${s(mt[i])}`)
+    const sofar = k === partial ? ", so far" : "";
+    return `<div class="hcol${sofar ? " partial" : ""}"><div class="hbar" data-t="${
+      esc(`${k}: ${mt[i]} commit${s(mt[i])}${sofar}`)
     }">${
-      segs || `<span class="hz" tabindex="0" data-t="${k}: 0 commits"></span>`
+      segs || `<span class="hz" tabindex="0" data-t="${k}: 0 commits${sofar}"></span>`
     }</div><div class="clab">${k.slice(2).replaceAll("-", "/")}</div></div>`;
   }).join("");
   const legend = order.map((h) =>
@@ -288,21 +302,26 @@ function harnessCards(
     }">${esc(h)}</span>${
       keys.map((k) => {
         const v = cnt(k, h);
-        return `<span class="hc b${bucket(v)}" ${
+        return `<span class="hc b${bucket(v, peakCell)}" ${
           cell(h, `${k} · ${h}: ${v} ${v === 1 ? "commit" : "commits"}`)
         }></span>`;
       }).join("")
     }</div>`
   ).join("");
+  const grid = `grid-template-columns:96px repeat(${keys.length},minmax(14px,1fr))`;
+  const monthsRow = `<div class="hrow hmonths" style="${grid}"><span class="hname"></span>${
+    keys.map((k) => `<span class="hcl">${k.slice(2).replaceAll("-", "/")}</span>`).join("")
+  }</div>`;
   const heading = "Harness usage per month";
+  const range = monthSpan(keys);
   return `<div class="card full hchart wcv"><div class="hh">${
     widgetHead(heading, "harness-by-month")
   }<label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label>${
-    widgetButton(heading, "harness-by-month", monthSpan(keys))
-  }</div>
+    windowLabel(range)
+  }${widgetButton(heading, "harness-by-month", range)}</div>
 <figure role="img" aria-label="Harness usage per month, stacked columns" class="hfig"><div class="chart hch">${cols}</div></figure>
 <div class="legend">${legend}</div>
-<div class="hmap"><div class="hhead">Commits per harness per month</div>${rows}
+<div class="hmap"><div class="hhead">Commits per harness per month</div>${monthsRow}${rows}
 <div class="hless">Less <span class="hc b0"></span><span class="hc b1"></span><span class="hc b2"></span><span class="hc b3"></span><span class="hc b4"></span> More</div></div>
 <div id="htip" popover="manual" role="tooltip"></div></div>
 <script>(()=>{const t=document.getElementById("htip");if(!t)return;const s=e=>e.target.closest&&e.target.closest("[data-t]");
@@ -437,6 +456,9 @@ export function renderHtml(
     keys.push(cur);
     cur = prevMonth(cur);
   }
+  keys.reverse();
+  // The generation month, when the window ends on it, is still filling up.
+  const partialKey = end === `${now.getFullYear()}-${pad2(now.getMonth() + 1)}` ? end : "";
   const winRange = monthSpan(keys);
   const lifeRange = monthSpan(Object.keys(total.month_detail));
   const months = keys.map((
@@ -454,9 +476,10 @@ export function renderHtml(
       }%" title="${m} · ${f}: ${c[f] ?? 0} commit${s(c[f] ?? 0)}"></span>`
     ).join("");
     const ai = md?.ai ?? (tot - (c["Unattributed"] ?? 0));
-    const pct = tot ? pc(ai, tot) : "n/a";
-    return `<div class="col"><div class="cbar" title="${
-      tot ? `${m}: ${tot} commit${s(tot)}, ${pct} AI-assisted` : `${m}: no commits`
+    const pct = tot ? pc(ai, tot) : "–";
+    const sofar = m === partialKey ? ", so far" : "";
+    return `<div class="col${sofar ? " partial" : ""}"><div class="cbar" title="${
+      tot ? `${m}: ${tot} commit${s(tot)}, ${pct} AI-assisted${sofar}` : `${m}: no commits${sofar}`
     }">${segs}</div>` +
       `<div class="clab">${
         m.slice(2).replaceAll("-", "/")
@@ -471,7 +494,7 @@ export function renderHtml(
     .map(([name, r]) => {
       const fc: Record<string, number> = { ...r.by_family };
       fc["Unattributed"] = r.commits - r.ai_commits;
-      const top = Object.keys(r.by_harness)[0] ?? "n/a";
+      const top = Object.keys(r.by_harness)[0] ?? "–";
       return `<tr><td>${esc(name)}</td><td class="n">${group(r.commits)}</td><td class="n">${
         fixed(r.ai_pct, 0)
       }%</td>` +
@@ -484,13 +507,20 @@ export function renderHtml(
   const mrows = Object.entries(total.month_detail).slice(-12).reverse().map(
     ([k, d]) => {
       const c = d.commits, ai = d.ai, mine = c - ai;
-      const mix = Object.entries(d.harness).slice(0, 3)
+      // AI harnesses only: Unattributed is the absence of a line. Ranked by
+      // the month's count, ties in all-time rank, cut at three.
+      const rank = Object.keys(total.by_harness);
+      const mix = Object.entries(d.harness)
+        .filter(([h]) => h !== UNATTR)
+        .sort(([a, x], [b, y]) => y - x || rank.indexOf(a) - rank.indexOf(b))
+        .slice(0, 3)
         .map(([h, v]) => `${esc(h)} ${fixed(100 * v / c, 0)}%`).join(", ");
+      const sofar = k === partialKey ? ' <em class="sofar">so far</em>' : "";
       const label = `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
-      return `<tr><td>${label}</td><td class="n">${group(c)}</td>` +
+      return `<tr><td>${label}${sofar}</td><td class="n">${group(c)}</td>` +
         `<td class="n">${pc(ai, c)}</td><td class="n">${pc(d.ai_lines, d.lines)}</td>` +
-        `<td class="n">${ai ? groupFixed0(d.ai_lines / ai) : "n/a"}</td><td class="n">${
-          mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "n/a"
+        `<td class="n">${ai ? groupFixed0(d.ai_lines / ai) : "–"}</td><td class="n">${
+          mine ? groupFixed0((d.lines - d.ai_lines) / mine) : "–"
         }</td>` +
         `<td>${mix}</td></tr>`;
     },
@@ -501,11 +531,13 @@ export function renderHtml(
   const remoteChrome = chrome
     ? `\n${chrome.shortfall ? `<div class="receipt">${esc(chrome.shortfall)}</div>` : ""}`
     : "";
-  const remoteFootnote = chrome
-    ? `<p class="remote-footnote">In GitHub mode, commits are counted on default branches only, and line counts include lockfiles and other generated files that local mode filters out.</p>\n`
-    : "";
   const remoteStyles = chrome
-    ? `.receipt{color:var(--mute);font-size:12px;margin:-14px 0 20px}.remote-footnote{color:var(--mute);font-size:12px;margin:16px 0 0}`
+    ? `.receipt{color:var(--mute);font-size:12px;margin:-14px 0 20px}`
+    : "";
+  // One definition of lines changed; GitHub mode states its own difference
+  // inside it instead of in a footnote that could read as a contradiction.
+  const lineNote = chrome
+    ? "In GitHub mode, commits are counted on default branches only, and line counts come from GitHub itself, so they include lockfiles and other generated files that local mode filters out."
     : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Contribution</title><style>
@@ -546,7 +578,10 @@ td{padding:7px 8px;border-bottom:1px solid var(--line)}td.n,th.n{text-align:righ
 .hcol{flex:1 0 30px;display:flex;flex-direction:column;align-items:center;height:100%}.hbar{flex:1;width:70%;display:flex;flex-direction:column-reverse;justify-content:flex-start}
 .hz{display:block;height:2px;width:100%;background:var(--line)}
 .hfig{margin:0}.hch{height:200px}
-.tgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);cursor:pointer}.hh{display:flex;justify-content:space-between;align-items:baseline;position:relative;padding-right:38px;margin-bottom:12px}.hh h2{margin:0}
+.win{margin-left:auto;font-size:12px;color:var(--mute);white-space:nowrap;letter-spacing:0;text-transform:none;font-weight:400}
+.hmonths{margin-bottom:6px;color:var(--mute)}.hmonths .hcl{font-size:11px;text-align:center;white-space:nowrap}
+.col.partial .cbar,.hcol.partial .hbar{opacity:.55}.sofar{font-style:normal;font-size:11px;color:var(--mute);font-weight:400;margin-left:4px}
+.tgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);cursor:pointer}.hh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;position:relative;padding-right:38px;margin-bottom:12px}.hh h2{margin:0;flex:1 1 auto;min-width:0}
 .tgl input{position:absolute;opacity:0}.tk{width:28px;height:16px;border-radius:8px;background:var(--track);border:1px solid var(--line);position:relative}
 .tk::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mute)}
 .tgl input:checked+.tk::after{left:14px}.tgl input:focus-visible+.tk{outline:2px solid var(--openweight)}
@@ -587,19 +622,23 @@ ${
     group(total.commits)
   }</div><div class="kl">commits across ${total.repos} repos</div></div>
 <div class="card"><div class="k">${
-    fixed(total.ai_pct, 0)
-  }%</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)} commits)</div></div>
+    total.commits ? `${fixed(total.ai_pct, 0)}%` : "–"
+  }</div><div class="kl">AI-assisted, by commits (${group(total.ai_commits)} commits)</div></div>
 <div class="card"><div class="k">${
-    fixed(total.ai_lines_pct, 0)
-  }%</div><div class="kl">AI-assisted, by lines changed (${group(total.lines)} lines)</div></div>
-<div class="card"><div class="k">${esc(topH[0])}</div><div class="kl">top harness · ${
+    total.commits ? `${fixed(total.ai_lines_pct, 0)}%` : "–"
+  }</div><div class="kl">AI-assisted, by lines changed (${group(total.ai_lines)} of ${
+    group(total.lines)
+  } lines)</div></div>
+<div class="card"><div class="k">${
+    total.ai_commits ? esc(topH[0]) : "–"
+  }</div><div class="kl">top harness · ${
     pc(topH[1], total.ai_commits)
   } of AI-assisted commits</div></div>
 </div>
 <div class="card full wcv">${
     widgetRow("Commits per month by model family", "family-by-month", winRange)
   }<div class="chart">${cols.join("")}</div><div class="legend">${legend}</div></div>
-${harnessCards(total, keys)}
+${harnessCards(total, keys, partialKey)}
 <div class="card full wcv">${
     widgetRow("Month by month", "month-by-month", winRange)
   }<div class="tw"><table><thead><tr><th>Month</th><th class="n">Commits</th><th class="n">AI by commits</th><th class="n">AI by lines</th><th class="n">Lines per AI commit</th><th class="n">Lines per unattributed commit</th><th>Top harnesses (share of all commits)</th></tr></thead>
@@ -633,8 +672,8 @@ ${harnessCards(total, keys)}
 <tbody>${repoRows.join("")}</tbody></table></div></div>
 <div class="note"><p><b>Definitions.</b></p><p>An AI-assisted commit carries an AI co-author line. That doesn't mean the AI wrote every line. When a commit carries several, the first line names the primary harness.</p><p>Lines changed means added plus deleted, excluding lockfiles, binaries and any file changing more than ${
     group(BULK_FILE_LINES)
-  } lines in one commit (generated files or data).</p><p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p></div>
-${remoteFootnote}</main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
+  } lines in one commit (generated files or data). ${lineNote}</p><p>The trailer decides: a commit is what its Co-Authored-By line says. Attributed means a recognized line. Unknown means a line is present but its harness or model was not recognized. Unattributed means no line. The utility never guesses.</p></div>
+</main><p id="wmsg" role="status" aria-live="polite"></p><script type="application/json" id="sharedata">${
     JSON.stringify(shareCardData(total, now)).replaceAll("<", "\\u003c")
   }</script><script>${SHARE_SCRIPT}</script><script>${WIDGET_SCRIPT}</script></body></html>`;
 }

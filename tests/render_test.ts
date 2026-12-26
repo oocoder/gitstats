@@ -35,7 +35,7 @@ Deno.test("title and KPIs escaping; the page names no folders", () => {
   assertStringIncludes(html, "<title>AI Contribution</title>");
   assertStringIncludes(html, '<div class="kl">commits across 2 repos</div>');
   assertStringIncludes(html, '<div class="k">50%</div>');
-  assertStringIncludes(html, "by lines changed (1,000 lines)");
+  assertStringIncludes(html, "by lines changed (500 of 1,000 lines)");
   // The scan scope must never reach the page.
   assert(!html.includes("~/"));
 });
@@ -46,7 +46,13 @@ Deno.test("remote chrome is opt-in; the caveat line is data facts only", () => {
   });
   assertEquals(remote.includes('class="mode"'), false);
   assertStringIncludes(remote, "Could not finish a repo; showing saved commits.");
-  assertStringIncludes(remote, "commits are counted on default branches only");
+  // The GitHub-mode fact lives inside the lines definition, once.
+  assertStringIncludes(
+    remote,
+    "commits are counted on default branches only, and line counts come from GitHub itself",
+  );
+  assertEquals(remote.split("In GitHub mode").length - 1, 1);
+  assertEquals(html.includes("lockfiles and other generated"), false);
   assertEquals(remote.includes("already saved"), false);
   assertEquals(html.includes("remote-footnote"), false);
 });
@@ -57,23 +63,25 @@ Deno.test("legend classes", () => {
 });
 
 Deno.test("month chart column", () => {
-  assertStringIncludes(html, 'title="2026-12: 10 commits, 50% AI-assisted"');
+  // The fixture month is partial only while the real calendar month matches.
+  assert(/title="2026-12: 10 commits, 50% AI-assisted(, so far)?"/.test(html));
   assertStringIncludes(
     html,
     '<div class="clab">26/12</div><div class="cpct">50%</div>',
   );
   assertStringIncludes(html, "AI by commits");
   assertStringIncludes(html, "2026-12 · Anthropic: 5 commits");
-  assertStringIncludes(html, "<td>Dec 2026</td>");
-  assertEq(html.split('<div class="col">').length - 1, 6);
+  assert(/<td>Dec 2026 ?(<em class="sofar">so far<\/em>)?<\/td>/.test(html));
+  assertEq(html.split('<div class="col').length - 1, 6);
 });
 
-Deno.test("chart window anchors to the data; empty months read as n/a", () => {
+Deno.test("chart window anchors to the data; empty months read a dash, never n/a", () => {
   // Fixture has data only in 2026-12: the window must start near the data,
   // with minimum-width padding, and zero months must not claim "0% AI".
-  assertStringIncludes(html, '<div class="cpct">n/a</div>');
+  assertStringIncludes(html, '<div class="cpct">–</div>');
   assertStringIncludes(html, 'title="2026-07: no commits"');
   assertStringIncludes(html, 'title="2026-11: no commits"');
+  assert(!html.includes("n/a"));
 });
 
 Deno.test("chart window is capped at 12 columns", () => {
@@ -95,10 +103,10 @@ Deno.test("chart window is capped at 12 columns", () => {
   }
   const t: Totals = { ...total, by_month: byMonth, month_detail: monthDetail };
   const h = renderHtml(t, {});
-  assertEq(h.split('<div class="col">').length - 1, 12);
-  assertEq(h.split('<div class="hcol">').length - 1, 12);
-  assertStringIncludes(h, '<div class="clab">26/12</div>');
-  assertStringIncludes(h, '<div class="clab">26/01</div>');
+  assertEq(h.split('<div class="col').length - 1, 12);
+  assertEq(h.split('<div class="hcol').length - 1, 12);
+  // Oldest on the left, newest on the right.
+  assert(h.indexOf('<div class="clab">26/01</div>') < h.indexOf('<div class="clab">26/12</div>'));
   assert(!h.includes('<div class="clab">25/12</div>'));
 });
 
@@ -119,18 +127,19 @@ Deno.test("repo table escapes names and sorts by commits", () => {
   assert(html.indexOf("a&amp;b") < html.indexOf("<td>plain</td>"));
 });
 
-Deno.test("harness card: title, legend counts, columns, data-h", () => {
+Deno.test("harness card: title, window label, legend counts, columns, data-h", () => {
   assertStringIncludes(
     html,
-    '<div class="hh"><h2 aria-labelledby="wt-harness-by-month"><span id="wt-harness-by-month">Harness usage per month</span></h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label><button type="button" class="wbtn" hidden aria-label="Copy image of Harness usage per month',
+    '<div class="hh"><h2 aria-labelledby="wt-harness-by-month"><span id="wt-harness-by-month">Harness usage per month</span></h2><label class="tgl"><input type="checkbox" id="hshare"><span class="tk"></span>Show as share of month</label><span class="win">Jul 2026 - Dec 2026</span><button type="button" class="wbtn" hidden aria-label="Copy image of Harness usage per month',
   );
   assertStringIncludes(html, 'aria-label="Harness usage per month, stacked columns"');
   assertStringIncludes(html, '<span class="lg" data-h="claude" tabindex="0">');
+  // Window counts: the legend sums to the columns (5 AI + 5 without a line).
   assertStringIncludes(html, "Claude <em>5</em>");
   assertStringIncludes(html, "Unattributed <em>5</em>");
   assertStringIncludes(html, 'data-h="unattr"');
   assertStringIncludes(html, "2026-12 · Claude: 5 commits (50%)");
-  assertEq(html.split('<div class="hcol">').length - 1, 6);
+  assertEq(html.split('<div class="hcol').length - 1, 6);
   assertStringIncludes(html, "2026-11: 0 commits");
   assertStringIncludes(
     html,
@@ -140,20 +149,94 @@ Deno.test("harness card: title, legend counts, columns, data-h", () => {
   assert(html.indexOf("Claude <em>") < html.indexOf("Unattributed <em>"));
 });
 
-Deno.test("harness legend counts are all-time, matching the By harness bars", () => {
-  // The chart shows 5 (the windowed month_detail), the legend must show the
-  // all-time by_harness number, same as the bars card.
+Deno.test("the harness legend counts the window, not all time", () => {
+  // All-time says 7; the one month shown holds 5, so the legend says 5.
   const t2: Totals = { ...total, by_harness: { Claude: 7 } };
   const h2 = renderHtml(t2, { plain: mk(2, 1) });
-  assertStringIncludes(h2, "Claude <em>7</em>");
+  assertStringIncludes(h2, "Claude <em>5</em>");
+  assert(!h2.includes("Claude <em>7</em>"));
   assertStringIncludes(h2, "2026-12 · Claude: 5 commits (50%)");
+});
+
+Deno.test("months read oldest first in both charts and the heatmap", () => {
+  assert(
+    html.indexOf('<div class="clab">26/07</div>') < html.indexOf('<div class="clab">26/12</div>'),
+  );
+  const heat = html.slice(
+    html.indexOf('class="hrow hmonths"'),
+    html.indexOf("</div>", html.indexOf('class="hrow hmonths"')),
+  );
+  assertStringIncludes(heat, '<span class="hcl">26/07</span><span class="hcl">26/08</span>');
+  assert(heat.indexOf("26/07") < heat.indexOf("26/12"));
+  // The column totals read 5 without a line plus 5 with one, per month.
+  assertStringIncludes(html, 'data-t="2026-12: 10 commits, so far"');
+});
+
+Deno.test("heatmap tiers scale to the window's largest cell", () => {
+  // Largest cell is 5 (Claude and Unattributed in 2026-12): both darkest.
+  assertStringIncludes(
+    html,
+    'class="hc b4" data-h="claude" data-t="2026-12 · Claude: 5 commits"',
+  );
+  assertStringIncludes(html, 'class="hc b4" data-h="unattr"');
+  assertStringIncludes(html, 'class="hc b0"');
+});
+
+Deno.test("Unattributed is never a top harness", () => {
+  assertStringIncludes(html, "<td>Claude 50%</td>");
+  assert(!html.includes("<td>Unattributed"));
+  assertStringIncludes(html, '<div class="k">Claude</div>');
+});
+
+Deno.test("every card states its window on screen", () => {
+  // Windowed cards carry the chart window; all-time cards the whole span.
+  assertStringIncludes(html, '<span class="win">Jul 2026 - Dec 2026</span>');
+  assertStringIncludes(html, '<span class="win">Dec 2026</span>');
+  assertEq(html.split('<span class="win">').length - 1, 7);
+});
+
+Deno.test("no commits: dashes, never 0% or n/a", () => {
+  const z = renderHtml({
+    ...mk(0, 0),
+    repos: 0,
+    ai_pct: NaN,
+    ai_lines_pct: NaN,
+    by_harness: {},
+    by_month: {},
+    month_detail: {},
+  }, {});
+  assertStringIncludes(z, '<div class="k">–</div>');
+  assert(!z.includes('class="k">0%'));
+  assert(!z.includes("n/a"));
+});
+
+Deno.test("the generation month is marked partial, others are not", () => {
+  const now = new Date();
+  const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const t: Totals = {
+    ...total,
+    by_month: { [key]: total.by_month["2026-12"] },
+    month_detail: { [key]: total.month_detail["2026-12"] },
+  };
+  const h = renderHtml(t, {});
+  assertStringIncludes(
+    h,
+    '<div class="col partial"><div class="cbar" title="' +
+      `${key}: 10 commits, 50% AI-assisted, so far` + '">',
+  );
+  assertStringIncludes(
+    h,
+    '<div class="hcol partial"><div class="hbar" data-t="' + `${key}: 10 commits, so far` + '">',
+  );
+  assertStringIncludes(h, 'class="sofar">so far</em></td>');
+  assert(!h.includes('title="2026-05: no commits, so far"'));
 });
 
 Deno.test("singular commit wording", () => {
   const t1: Totals = { ...mk(1, 1), repos: 1 };
   const h1 = renderHtml(t1, { plain: mk(1, 1) });
-  assertStringIncludes(h1, 'title="2026-12: 1 commit, 100% AI-assisted"');
-  assertStringIncludes(h1, "2026-12: 1 commit");
+  assert(/title="2026-12: 1 commit, 100% AI-assisted(, so far)?"/.test(h1));
+  assert(/2026-12: 1 commit(, so far)?"/.test(h1));
   assertStringIncludes(h1, "2026-12 · Claude: 1 commit (100%)");
 });
 
@@ -244,7 +327,7 @@ Deno.test("shareCardData: zero commits never shows NaN or n/a", () => {
     month_detail: {},
   };
   const c = shareCardData(z, when);
-  assertEquals(c.hero, "0%");
+  assertEquals(c.hero, "–");
   assertEquals(c.scale, "0 commits");
   assertEquals(c.linesLine, "0 lines changed");
   assertEquals(c.segments.length, 0);
@@ -310,8 +393,11 @@ Deno.test("widget buttons: hidden, labelled, pinned to the row's far right", () 
       : "";
     assertStringIncludes(
       html,
-      `<div class="hh"><h2 aria-labelledby="wt-${file}"><span id="wt-${file}">${heading}<\/span></h2>${mid}<button type="button" class="wbtn" hidden ` +
-        `aria-label="${label}" title="${label}" data-file="ai-contribution-${file}.png" data-head="${heading}" data-range="`,
+      `<div class="hh"><h2 aria-labelledby="wt-${file}"><span id="wt-${file}">${heading}<\/span></h2>${mid}<span class="win">`,
+    );
+    assertStringIncludes(
+      html,
+      `</span><button type="button" class="wbtn" hidden aria-label="${label}" title="${label}" data-file="ai-contribution-${file}.png" data-head="${heading}" data-range="`,
     );
   }
   // Every button carries the months its chart covers.
