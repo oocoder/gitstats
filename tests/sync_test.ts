@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import type { Fetcher } from "../src/github.ts";
 import { syncRemote } from "../src/sync.ts";
 
@@ -250,7 +250,9 @@ Deno.test("502 keeps cache and returns a shortfall; a later run succeeds", async
     fail = true;
     const partial = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(partial.rows.length, 1);
-    assertEquals(typeof partial.receipt.shortfall, "string");
+    assertEquals(partial.failed, ["me/project"]);
+    assertStringIncludes(partial.receipt.shortfall ?? "", "1 repository could not be read");
+    assertStringIncludes(partial.lastError ?? "", "502");
     fail = false;
     const done = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(done.rows.length, 1);
@@ -274,7 +276,7 @@ Deno.test("rate limit is reported without losing cache; version mismatch reloads
     limited = true;
     const partial = await syncRemote(f, t.path, "me", opts.emails, opts.authorRe);
     assertEquals(partial.rows.length, 1);
-    assertEquals(typeof partial.receipt.shortfall, "string");
+    assertEquals(partial.failed, ["me/project"]);
     const data = JSON.parse(await Deno.readTextFile(t.path)) as { version: number };
     data.version = 99;
     await Deno.writeTextFile(t.path, JSON.stringify(data));

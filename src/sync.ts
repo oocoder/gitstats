@@ -150,7 +150,9 @@ export async function syncRemote(
   } while (after !== null);
   const rows: CommitRow[] = [],
     per: Record<string, Summary> = {},
+    failed: string[] = [],
     receipt: SyncReceipt = { syncedAt: "", checked: 0, added: 0, cached: 0 };
+  let lastError: string | undefined;
   const addedOids = new Set<string>();
   const present = new Set(repos.map((r) => r.id));
   const seen = new Set<string>();
@@ -223,8 +225,11 @@ export async function syncRemote(
           commits: raw,
         };
         await save(cachePath, cache);
-      } catch (_error) {
-        receipt.shortfall = "Some repositories could not be refreshed; showing saved commits.";
+      } catch (error) {
+        // Keep what an earlier sync saved for this repo, if anything; a repo
+        // never synced has nothing to show.
+        failed.push(repo.name);
+        lastError = error instanceof Error ? error.message : "GitHub request failed.";
         raw = prior?.commits ?? [];
       }
     }
@@ -240,9 +245,14 @@ export async function syncRemote(
     }
     onProgress?.(receipt.checked, receipt.added);
   }
+  if (failed.length) {
+    const count = `${failed.length} ${failed.length === 1 ? "repository" : "repositories"}`;
+    receipt.shortfall =
+      `${count} could not be read this time. Commits saved from an earlier sync are shown where there are any; the rest are missing.`;
+  }
   for (const id of Object.keys(cache.repos)) if (!present.has(id)) delete cache.repos[id];
   receipt.cached = Math.max(0, rows.length - receipt.added);
   await save(cachePath, cache);
   receipt.syncedAt = new Date().toISOString();
-  return { repos, rows, per, receipt };
+  return { repos, rows, per, failed, lastError, receipt };
 }

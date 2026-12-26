@@ -1,6 +1,10 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "jsr:@std/assert@^1";
 import { basename } from "jsr:@std/path@^1";
-import { CliIo, EXIT_USAGE, HELP, parseCli, run, VERSION } from "../src/main.ts";
+import { CliIo, EXIT_USAGE, HELP, incompleteLine, parseCli, run, VERSION } from "../src/main.ts";
+import type { Authors } from "../src/git.ts";
+
+const anyAuthor: () => Promise<Authors> = () =>
+  Promise.resolve({ lines: [".*"], path: "~/.config/gitstats/authors.txt" });
 import type { Fetcher } from "../src/github.ts";
 
 const ok = (r: ReturnType<typeof parseCli>): r is
@@ -32,7 +36,7 @@ const capture = (): {
       },
       err: (t) => errs.push(t),
       open: (f) => opened.push(f),
-      authorRegex: () => Promise.resolve(".*"),
+      authors: anyAuthor,
     },
     lines,
     progress,
@@ -163,8 +167,8 @@ Deno.test("run: remote sync writes chrome; local render has none", async () => {
   Object.assign(io, {
     dashboardFile: output,
     remoteCache: `${root}/cache.json`,
-    authorEmails: () => Promise.resolve(["fixture@example.com"]),
-    authorRegex: () => Promise.resolve("fixture@example\\.com"),
+    authors: () =>
+      Promise.resolve({ lines: ["fixture@example\\.com"], path: "~/.config/gitstats/authors.txt" }),
     login: () => Promise.resolve("fixture"),
     fetcher: ((query: string, variables: Record<string, unknown>) => {
       if (query.includes("query History")) {
@@ -230,7 +234,7 @@ Deno.test("run: remote sync writes chrome; local render has none", async () => {
   const localIo = capture().io;
   Object.assign(localIo, {
     dashboardFile: `${root}/local.html`,
-    authorRegex: () => Promise.resolve(".*"),
+    authors: anyAuthor,
   });
   assertEquals(await run(["--local", localRoot], localIo), 0);
   const localHtml = Deno.readTextFileSync(`${root}/local.html`);
@@ -238,4 +242,103 @@ Deno.test("run: remote sync writes chrome; local render has none", async () => {
   assertEquals(localHtml.includes("Last synced"), false);
   assertEquals(localHtml.includes("commits are counted on default branches only"), false);
   Deno.removeSync(root, { recursive: true });
+});
+
+/** A directory git cannot read as a repo: it has a .git folder and nothing in it. */
+function brokenRepo(root: string, name: string): void {
+  Deno.mkdirSync(`${root}/${name}/.git`, { recursive: true });
+}
+
+/** A repo with one AI-assisted commit by fixture@example.com. */
+function fixtureRepo(root: string, name: string): string {
+  const repo = `${root}/${name}`;
+  Deno.mkdirSync(repo);
+  const git = (...args: string[]) =>
+    new Deno.Command("git", { args: ["-C", repo, ...args], stdout: "null", stderr: "null" })
+      .outputSync();
+  git("init", "-q");
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.com");
+  Deno.writeTextFileSync(`${repo}/a.txt`, "one\n");
+  git("add", "a.txt");
+  git("commit", "-q", "-m", "fixture\n\nCo-Authored-By: Claude (opus 5.5) <noreply@anthropic.com>");
+  return repo;
+}
+
+Deno.test("run: incomplete with zero commits writes nothing and exits 1", async () => {
+  const root = Deno.makeTempDirSync();
+  const out = `${root}/dashboard.html`;
+  Deno.writeTextFileSync(out, "earlier dashboard");
+  brokenRepo(root, "broken");
+  const c = capture();
+  Object.defineProperty(c.io, "dashboardFile", { value: out });
+  assertEquals(await run(["--local", root], c.io), 1);
+  assertEquals(c.lines, []);
+  assertEquals(c.opened, []);
+  assertEquals(c.errs.length, 1);
+  assertStringIncludes(
+    c.errs[0],
+    "Incomplete: 1 of 1 repos could not be read (broken). Totals may be low.",
+  );
+  assertStringIncludes(c.errs[0], "Run gitstats again to retry.");
+  // The earlier dashboard stays as it was.
+  assertEquals(Deno.readTextFileSync(out), "earlier dashboard");
+  Deno.removeSync(root, { recursive: true });
+});
+
+Deno.test("run: a failure beside commits is reported and the page is still written", async () => {
+  const root = Deno.makeTempDirSync();
+  const out = `${root}/dashboard.html`;
+  fixtureRepo(root, "good");
+  brokenRepo(root, "bad");
+  brokenRepo(root, "worse");
+  brokenRepo(root, "least");
+  const c = capture();
+  Object.defineProperty(c.io, "dashboardFile", { value: out });
+  assertEquals(await run(["--local", root], c.io), 0);
+  assertEquals(c.lines, [`wrote ${out}`]);
+  assertStringIncludes(
+    c.errs[0],
+    "Incomplete: 3 of 4 repos could not be read (",
+  );
+  assertStringIncludes(Deno.readTextFileSync(out), "good");
+  assertStringIncludes(Deno.readTextFileSync(out), "Claude");
+  Deno.removeSync(root, { recursive: true });
+});
+
+Deno.test("run: a bad author pattern gives exit 1 and one line, no stack", async () => {
+  const root = Deno.makeTempDirSync();
+  const c = capture();
+  Object.defineProperty(c.io, "dashboardFile", { value: `${root}/dashboard.html` });
+  Object.assign(c.io, {
+    authors: () => Promise.resolve({ lines: ["("], path: "~/.config/gitstats/authors.txt" }),
+  });
+  assertEquals(await run(["--local", root], c.io), 1);
+  assertEquals(c.errs.length, 1);
+  assertStringIncludes(c.errs[0], "regular expression");
+  assert(!c.errs[0].includes("    at "));
+  assertEquals(c.lines, []);
+  Deno.removeSync(root, { recursive: true });
+});
+
+Deno.test("run: an unexpected failure is reported once, without a stack", async () => {
+  const c = capture();
+  Object.assign(c.io, {
+    authors: () => Promise.reject(new Error("disk on fire")),
+  });
+  assertEquals(await run([], c.io), 1);
+  assertEquals(c.errs, [
+    "Something went wrong: disk on fire. Please report it: https://github.com/oocoder/gitstats/issues",
+  ]);
+});
+
+Deno.test("incompleteLine: three names at most, the last error only when there is one", () => {
+  assertEquals(
+    incompleteLine(["a/b", "c/d", "e/f"], 58, "GitHub request failed: 502"),
+    "Incomplete: 3 of 58 repos could not be read (a/b, c/d, e/f). Totals may be low. Last error: GitHub request failed: 502. Run gitstats again to retry.",
+  );
+  assertEquals(
+    incompleteLine(["a", "b", "c", "d", "e"], 5, undefined),
+    "Incomplete: 5 of 5 repos could not be read (a, b, c and 2 more). Totals may be low. Run gitstats again to retry.",
+  );
 });
